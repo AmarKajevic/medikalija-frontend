@@ -24,7 +24,7 @@ import SocialNotesList from "@features/social/ui/SocialNotesList";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import SocialProfileCard from "@features/social/ui/SocialProfileCard";
 import SocialFormsPanel from "@features/social/ui/SocialFormsPanel";
-import FillTemplateCard from "@features/social/ui/FillTemplateCard";
+import SocialSectionTabs from "@features/social/ui/SocialSectionTabs";
 import DossierSwitch from "@features/social/ui/DossierSwitch";
 import PatientHeader from "@features/patients/ui/profile/PatientHeader";
 import SpecificationSummaryCard from "@features/patients/ui/profile/SpecificationSummaryCard";
@@ -237,16 +237,7 @@ export default function PatientPage() {
         // Socijalni rad: dokumentacija (obrasci doma i stručni dokumenti), karton (podaci koji idu
         // u obrasce) i beleške — sekcija je u adresi (?tab=social&social=karton)
         <div className="space-y-5">
-          <Tabs
-            variant="pills"
-            value={socialSection}
-            onChange={(v) => setParams({ tab: "social", social: v }, { replace: true })}
-            items={[
-              { value: "documents", label: "Dosije" },
-              { value: "profile", label: "Karton" },
-              { value: "notes", label: "Beleške" },
-            ]}
-          />
+          <SocialSectionTabs value={socialSection} onChange={(v) => setParams({ tab: "social", social: v }, { replace: true })} />
           {socialSection === "documents" && (
             <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
               <div className="min-w-0 space-y-4">
@@ -262,7 +253,6 @@ export default function PatientPage() {
                 />
               </div>
               <div className="space-y-6">
-                <FillTemplateCard patientId={patient._id} patientName={patientName} />
                 <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
               </div>
             </div>
