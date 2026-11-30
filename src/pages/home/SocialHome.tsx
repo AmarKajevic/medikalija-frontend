@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import {
-  LuArrowRight,
   LuBellRing,
   LuCalendarDays,
   LuCheck,
@@ -9,8 +8,10 @@ import {
   LuFileText,
   LuFolderOpen,
   LuHandHeart,
+  LuIdCard,
   LuNotebookPen,
   LuPlus,
+  LuSearch,
   LuTriangleAlert,
   LuUserPlus,
   LuUsers,
@@ -24,7 +25,9 @@ import Button from "@shared/ui/button/Button";
 import Badge from "@shared/ui/badge/Badge";
 import Tabs from "@shared/ui/tabs/Tabs";
 import Avatar from "@shared/ui/avatar/Avatar";
-import SearchSelect, { SearchOption } from "@shared/ui/combobox/SearchSelect";
+import { Input } from "@shared/ui/form/controls";
+import { ACCENTS } from "@shared/ui/accent";
+import { matchesSearch } from "@shared/lib/search";
 import EmptyState from "@shared/ui/feedback/EmptyState";
 import { Skeleton } from "@shared/ui/feedback/Spinner";
 import { notify } from "@shared/lib/notify";
@@ -41,21 +44,26 @@ import NewResidentDialog from "@features/social/ui/NewResidentDialog";
 
 type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null };
 
-/** Profil korisnika na socijalnoj sekciji (dokumentacija, karton ili beleške) */
+/** Profil korisnika na socijalnoj sekciji (dosije, karton ili beleške) */
 const socialLink = (id: string, section: "documents" | "profile" | "notes" = "documents") => `${paths.patient(id)}?tab=social&social=${section}`;
+/** Dosije: deo "Prijem korisnika" ili "Procena" */
+const dossierLink = (id: string, part: "prijem" | "procena") => `${socialLink(id)}&dosije=${part}`;
+
+type ListFilter = "active" | "new" | "discharged";
 
 const dueLabel = (days: number) => (days < 0 ? `kasni ${-days} ${-days === 1 ? "dan" : "dana"}` : days === 0 ? "danas" : days === 1 ? "sutra" : `za ${days} dana`);
 const dueTone = (days: number) => (days < 0 ? "error" : days <= 2 ? "warning" : "light") as "error" | "warning" | "light";
 
-// Početna za socijalnog radnika: šta kasni i šta je sledeće (rokovi po Pravilniku i podsetnici u
-// jednoj radnoj listi), novi korisnici i njihova dokumentacija, brzo otvaranje kartona i prečice.
+// Početna za socijalnog radnika: lista korisnika (glavni deo — dosije i karton jednim klikom),
+// a sa strane šta kasni i šta je sledeće (rokovi po Pravilniku i podsetnici), termini i prečice.
 export default function SocialHome({ greeting, today }: { greeting: string; today: string }) {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<TaskFilter>("all");
   const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState("");
+  const [listFilter, setListFilter] = useState<ListFilter>("active");
 
   const followups = useSocialNotes({ followUp: "open", limit: 300 });
   const recent = useSocialNotes({ limit: 5 });
@@ -83,14 +91,18 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   const visible = showAll ? shown : shown.slice(0, 8);
   const tasksLoading = deadlines.isLoading || followups.isLoading;
 
-  const patientOptions: SearchOption[] = useMemo(
-    () =>
-      active
-        .slice()
-        .sort((a, b) => `${a.lastName} ${a.name}`.localeCompare(`${b.lastName} ${b.name}`, "sr"))
-        .map((p) => ({ value: p._id, label: `${p.lastName} ${p.name}`, description: `prijem ${formatDay(p.admissionDate)}`, icon: <Avatar name={p.name} lastName={p.lastName} size="xs" /> })),
-    [active]
-  );
+  // Lista korisnika: glavni deo početne strane (pretraga, novi prijemi, otpušteni)
+  const isNew = (p: PatientRow) => daysFrom(p.admissionDate) >= -30 && daysFrom(p.admissionDate) <= 0;
+  const discharged = patients.filter((p) => p.dischargeDate);
+  const residents = useMemo(() => {
+    const base = listFilter === "discharged" ? discharged : listFilter === "new" ? newcomers : active;
+    const q = query.trim();
+    return base
+      .filter((p) => !q || matchesSearch(`${p.name} ${p.lastName}`, q))
+      .slice()
+      .sort((a, b) => `${a.lastName} ${a.name}`.localeCompare(`${b.lastName} ${b.name}`, "sr"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
+  }, [patients, listFilter, query]);
 
   const completeFollowUp = (t: SocialTask) =>
     t.noteId &&
@@ -113,14 +125,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
         }
       />
 
-      {/* Brzo otvaranje kartona: kucanje imena → dokumentacija korisnika */}
-      <div className="mb-6 max-w-xl">
-        <label htmlFor="social-home-open" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Otvori karton korisnika
-        </label>
-        <SearchSelect id="social-home-open" value="" onChange={(id) => id && navigate(socialLink(id))} options={patientOptions} loading={patientsQuery.isLoading} placeholder="Kucajte ime ili prezime..." />
-      </div>
-
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Kasni" value={overdue} loading={tasksLoading} icon={<LuTriangleAlert />} tone={overdue ? "danger" : "default"} hint="rokovi i podsetnici" />
         <StatCard label="U narednih 7 dana" value={thisWeek} loading={tasksLoading} icon={<LuBellRing />} tone={thisWeek ? "warning" : "default"} hint="rokovi i podsetnici" />
@@ -128,8 +132,89 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
         <StatCard label="Na smeštaju" value={active.length} loading={patientsQuery.isLoading} icon={<LuUsers />} to={paths.patients} />
       </div>
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1fr_380px]">
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1fr_420px]">
         <div className="min-w-0 space-y-6">
+          {/* Korisnici: lista na smeštaju sa sledećim korakom i ulazom u dosije i karton */}
+          <Card>
+            <CardHeader icon={<LuUsers />} title="Korisnici" description="Kliknite na korisnika da otvorite dosije" />
+            <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-5 py-3 dark:border-gray-800 sm:px-6">
+              <div className="min-w-0 flex-1 basis-56">
+                <Input leading={<LuSearch className="h-4 w-4" />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pretraži po imenu ili prezimenu..." aria-label="Pretraži korisnike" />
+              </div>
+              <Tabs
+                variant="pills"
+                value={listFilter}
+                onChange={setListFilter}
+                items={[
+                  { value: "active", label: `Na smeštaju (${active.length})` },
+                  { value: "new", label: `Novi (${newcomers.length})` },
+                  { value: "discharged", label: `Otpušteni (${discharged.length})` },
+                ]}
+              />
+            </div>
+            {patientsQuery.isLoading ? (
+              <div className="space-y-2 p-5">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
+              </div>
+            ) : residents.length === 0 ? (
+              <EmptyState compact icon={<LuUsers />} title={query ? `Nema korisnika za „${query}”` : listFilter === "new" ? "Nema novih prijema u poslednjih 30 dana" : "Nema korisnika"} />
+            ) : (
+              <ul className="max-h-[640px] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800" aria-label="Korisnici">
+                {residents.map((p) => {
+                  const step = nextStep.get(p._id);
+                  return (
+                    <li key={p._id} className="group flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-gray-50 dark:hover:bg-white/[0.02] sm:px-6">
+                      <Link to={dossierLink(p._id, step ? "procena" : "prijem")} className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+                        <Avatar name={p.name} lastName={p.lastName} size="sm" />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-sm font-medium text-gray-900 group-hover:text-brand-700 dark:text-white/90 dark:group-hover:text-brand-300">
+                              {p.lastName} {p.name}
+                            </span>
+                            {isNew(p) && !p.dischargeDate && (
+                              <Badge size="sm" color="info">
+                                novi
+                              </Badge>
+                            )}
+                          </span>
+                          <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
+                            {p.dischargeDate ? `otpušten ${formatDay(p.dischargeDate)}` : `prijem ${formatDay(p.admissionDate)}`}
+                            {step && ` · sledeće: ${DEADLINE_LABEL[step.kind].toLowerCase()} do ${formatDay(step.due)}`}
+                          </span>
+                        </span>
+                      </Link>
+                      {step && (
+                        <Badge size="sm" color={dueTone(daysFrom(step.due))}>
+                          {dueLabel(daysFrom(step.due))}
+                        </Badge>
+                      )}
+                      <span className="flex gap-1.5">
+                        <Link
+                          to={dossierLink(p._id, "prijem")}
+                          aria-label={`Dosije (prijem): ${p.lastName} ${p.name}`}
+                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${ACCENTS.blue.solid}`}
+                        >
+                          <LuFolderOpen className="h-3.5 w-3.5" /> Dosije
+                        </Link>
+                        <Link
+                          to={socialLink(p._id, "profile")}
+                          aria-label={`Karton: ${p.lastName} ${p.name}`}
+                          className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5"
+                        >
+                          <LuIdCard className="h-3.5 w-3.5" /> Karton
+                        </Link>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <div className="space-y-6">
           {/* Radna lista: rokovi po Pravilniku + podsetnici, po hitnosti */}
           <Card>
             <CardHeader
@@ -169,7 +254,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
               <>
                 <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                   {visible.map((t) => (
-                    <li key={t.id} className="group flex items-center gap-3 px-5 py-3 sm:px-6">
+                    <li key={t.id} className="group flex items-center gap-3 px-5 py-3">
                       <span
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                           t.kind === "deadline" ? "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400" : "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300"
@@ -178,7 +263,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                       >
                         {t.kind === "deadline" ? <LuFileText className="h-4 w-4" /> : <LuBellRing className="h-4 w-4" />}
                       </span>
-                      <Link to={socialLink(t.patient._id, t.kind === "deadline" ? "documents" : "notes")} className="min-w-0 flex-1">
+                      <Link to={t.kind === "deadline" ? dossierLink(t.patient._id, "procena") : socialLink(t.patient._id, "notes")} className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-gray-900 group-hover:text-brand-700 dark:text-white/90 dark:group-hover:text-brand-300">
                           {t.title} · {t.patient.lastName} {t.patient.name}
                         </p>
@@ -214,54 +299,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
             )}
           </Card>
 
-          {/* Novi korisnici: papirologija za prijem i sledeći korak */}
-          <Card>
-            <CardHeader icon={<LuUserPlus />} title="Novi korisnici" description="Primljeni u poslednjih 30 dana — paket za prijem i procena" />
-            {patientsQuery.isLoading ? (
-              <div className="p-5">
-                <Skeleton className="h-16" />
-              </div>
-            ) : newcomers.length === 0 ? (
-              <EmptyState compact icon={<LuUsers />} title="Nema novih prijema u poslednjih 30 dana" />
-            ) : (
-              <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                {newcomers.map((p) => {
-                  const step = nextStep.get(p._id);
-                  return (
-                    <li key={p._id} className="flex flex-wrap items-center gap-3 px-5 py-3 sm:px-6">
-                      <Avatar name={p.name} lastName={p.lastName} size="sm" />
-                      {/* Na uskom ekranu tekst zadržava širinu, a oznaka i dugmad prelaze u novi red */}
-                      <div className="min-w-0 flex-1 basis-48">
-                        <p className="truncate text-sm font-medium text-gray-900 dark:text-white/90">
-                          {p.lastName} {p.name}
-                        </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
-                          prijem {formatDay(p.admissionDate)}
-                          {step && ` · sledeće: ${DEADLINE_LABEL[step.kind].toLowerCase()} do ${formatDay(step.due)}`}
-                        </p>
-                      </div>
-                      {step && (
-                        <Badge size="sm" color={dueTone(daysFrom(step.due))}>
-                          {dueLabel(daysFrom(step.due))}
-                        </Badge>
-                      )}
-                      <span className="flex gap-1.5">
-                        <Link to={socialLink(p._id, "profile")} className="rounded-lg px-2.5 py-1 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5">
-                          Karton
-                        </Link>
-                        <Link to={socialLink(p._id)} className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300">
-                          Dokumentacija <LuArrowRight className="h-3 w-3" />
-                        </Link>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
-        </div>
-
-        <div className="space-y-6">
           {/* Prečice */}
           <Card>
             <CardHeader title="Brzi pristup" />

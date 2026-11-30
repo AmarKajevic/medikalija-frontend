@@ -57,16 +57,29 @@ describe("SocialHome", () => {
     });
   });
 
-  it("prikazuje šta kasni, šta je sledeće i nove korisnike sa linkom na dokumentaciju", async () => {
+  it("prikazuje šta kasni i šta je sledeće; rok vodi na procenu u dosijeu", async () => {
     renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
     const list = (await screen.findByText("Procena · Jovanović Milica")).closest("ul")!;
     expect(within(list).getByText("kasni 2 dana")).toBeInTheDocument();
     expect(within(list).getByText("Pozvati CSR · Jovanović Milica")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Procena · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents");
-    // Novi prijem (5 dana) je na listi, stari korisnik nije
-    expect(screen.getByRole("link", { name: /Dokumentacija/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents");
-    expect(screen.queryByText("Korisnik Stari")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Procena · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=procena");
     expect(screen.getByRole("button", { name: "Završi podsetnik: Pozvati CSR" })).toBeInTheDocument();
+  });
+
+  it("lista korisnika: svi na smeštaju, pretraga, novi prijemi; dosije i karton jednim klikom", async () => {
+    const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    const list = await screen.findByRole("list", { name: "Korisnici" });
+    expect(within(list).getByText("Jovanović Milica")).toBeInTheDocument();
+    expect(within(list).getByText("Korisnik Stari")).toBeInTheDocument();
+    expect(within(list).getByText("novi")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Dosije (prijem): Jovanović Milica" })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=prijem");
+    expect(screen.getByRole("link", { name: "Karton: Jovanović Milica" })).toHaveAttribute("href", "/patients/p1?tab=social&social=profile");
+
+    await user.type(screen.getByLabelText("Pretraži korisnike"), "star");
+    expect(within(screen.getByRole("list", { name: "Korisnici" })).queryByText("Jovanović Milica")).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Pretraži korisnike"));
+    await user.click(screen.getByRole("tab", { name: /Novi \(1\)/ }));
+    expect(within(screen.getByRole("list", { name: "Korisnici" })).queryByText("Korisnik Stari")).not.toBeInTheDocument();
   });
 
   it("podsetnik se završava jednim klikom", async () => {

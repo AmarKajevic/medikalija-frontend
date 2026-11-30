@@ -15,7 +15,7 @@ import {
   useSaveProfile,
   useSocialStaff,
 } from "@features/social/dossier";
-import ResidentFormFields, { FormMode } from "./ResidentFormFields";
+import ResidentFormFields, { FieldGroup, FormMode } from "./ResidentFormFields";
 
 interface Props {
   open: boolean;
@@ -24,11 +24,13 @@ interface Props {
   profile: SocialProfile | null;
   /** Kartica pri otvaranju: detaljni ili socijalno-zdravstveni podaci (obrazac 4) */
   initialMode?: Exclude<FormMode, "basic">;
+  /** Izmena jednog odeljka kartona: samo njegova polja (bez kartica) */
+  section?: { title: string; groups: FieldGroup[] } | null;
 }
 
 // Izmena podataka korisnika. Čuva se samo ono što je promenjeno (i delimičan unos), a ako je
 // neko drugi u međuvremenu sačuvao izmene, server to javlja umesto da ih prepiše.
-export default function SocialProfileDialog({ open, onClose, patient, profile, initialMode = "detailed" }: Props) {
+export default function SocialProfileDialog({ open, onClose, patient, profile, initialMode = "detailed", section = null }: Props) {
   const formId = useId();
   const save = useSaveProfile(patient._id);
   const { data: staff = [] } = useSocialStaff(open);
@@ -85,7 +87,7 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
         open={open}
         onClose={requestClose}
         size="xl"
-        title="Podaci korisnika"
+        title={section ? `Izmena: ${section.title}` : "Podaci korisnika"}
         description="Uneto ovde koristi se svuda: u kartonu, listi korisnika, procenama i Word šablonima. Možete sačuvati i delimično popunjeno."
         footer={
           <>
@@ -100,18 +102,21 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
         }
       >
         <form id={formId} onSubmit={onSubmit} className="space-y-4" noValidate>
-          <Tabs
-            variant="pills"
-            className="max-w-md"
-            value={mode}
-            onChange={setMode}
-            items={[
-              { value: "detailed", label: "Detaljni podaci" },
-              { value: "social", label: "Socijalno-zdravstveni podaci" },
-            ]}
-          />
+          {!section && (
+            <Tabs
+              variant="pills"
+              className="max-w-md"
+              value={mode}
+              onChange={setMode}
+              items={[
+                { value: "detailed", label: "Detaljni podaci" },
+                { value: "social", label: "Socijalno-zdravstveni podaci" },
+              ]}
+            />
+          )}
           <ResidentFormFields
             mode={mode}
+            only={section?.groups}
             basics={basics}
             onBasics={(patch) => setBasics((b) => ({ ...b, ...patch }))}
             profile={form}

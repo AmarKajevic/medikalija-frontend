@@ -26,6 +26,10 @@ interface Props {
   canWrite: boolean;
   /** Korisnik je na smeštaju (rokovi važe samo tada) */
   active: boolean;
+  /** Samo ove grupe obrazaca (dosije: "Prijem korisnika" ili "Procena"); bez toga sve */
+  groups?: FormGroup[];
+  /** Naslov kartice (podrazumevano "Dokumentacija korisnika") */
+  title?: string;
 }
 
 const BADGE: Record<FormStatus["tone"], "success" | "warning" | "light" | "info"> = { success: "success", warning: "warning", light: "light", info: "info" };
@@ -48,7 +52,7 @@ function StatusBadge({ status }: { status: FormStatus }) {
 
 // Dokumentacija korisnika: obrasci doma redom kao u postupku smeštaja. Za svaki se vidi stvarno stanje —
 // šta je iz kartona spremno, šta socijalni radnik treba da napiše ili upiše — i sledeći korak.
-export default function SocialFormsPanel({ patientId, patientName, canWrite, active }: Props) {
+export default function SocialFormsPanel({ patientId, patientName, canWrite, active, groups, title = "Dokumentacija korisnika" }: Props) {
   const profile = useSocialProfile(patientId);
   const docs = useSocialDocuments(patientId);
   const { data: deadlines = [] } = useSocialDeadlines(active);
@@ -60,7 +64,9 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
 
   const applicant = profile.data?.profile?.applicant?.kind ?? "";
   const discharged = !!profile.data?.patient?.dischargeDate;
-  const forms = formsFor(applicant);
+  const forms = formsFor(applicant).filter((f) => !groups || groups.includes(f.group));
+  const shownGroups = (Object.keys(FORM_GROUPS) as FormGroup[]).filter((g) => !groups || groups.includes(g));
+  const withAdmission = !groups || groups.includes("admission");
   const next = deadlines.find((d) => d.patient._id === patientId);
   // Posle ponovnog prijema važe samo dokumenti tekućeg boravka (raniji ostaju u istoriji)
   const stayFrom = currentStayFrom(profile.data?.patient);
@@ -125,12 +131,14 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
     <Card>
       <CardHeader
         icon={<LuFileText />}
-        title="Dokumentacija korisnika"
+        title={title}
         description={merge.data ? `Spremno ${ready} od ${todo} obrazaca — ostalo traži podatke iz kartona ili tekst socijalnog radnika` : "Obrasci doma popunjeni podacima iz kartona"}
         actions={
-          <Button size="xs" variant="outline" startIcon={<LuFileArchive className="h-3.5 w-3.5" />} loading={busy === "package"} disabled={!!busy && busy !== "package"} onClick={() => void downloadPackage()}>
-            Paket za prijem (.zip)
-          </Button>
+          withAdmission && (
+            <Button size="xs" variant="outline" startIcon={<LuFileArchive className="h-3.5 w-3.5" />} loading={busy === "package"} disabled={!!busy && busy !== "package"} onClick={() => void downloadPackage()}>
+              Paket za prijem (.zip)
+            </Button>
+          )
         }
       />
       {next && (
@@ -165,7 +173,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
           <Skeleton className="h-10" />
         </div>
       ) : (
-        (Object.keys(FORM_GROUPS) as FormGroup[]).map((group) => (
+        shownGroups.map((group) => (
           <section key={group} className="border-b border-gray-100 last:border-b-0 dark:border-gray-800">
             <header className="flex items-baseline justify-between gap-2 bg-gray-50/70 px-5 py-2 dark:bg-white/[0.02] sm:px-6">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">{FORM_GROUPS[group].label}</h4>
@@ -239,7 +247,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
           </section>
         ))
       )}
-      {legacyDocs.length > 0 && (
+      {legacyDocs.length > 0 && !withAdmission && (
         <section className="border-t border-gray-100 px-5 py-3 dark:border-gray-800 sm:px-6">
           <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Raniji dokumenti</h4>
           <ul className="space-y-1">
