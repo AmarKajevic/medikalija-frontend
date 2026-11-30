@@ -239,8 +239,8 @@ export default function PatientPage() {
         <div className="space-y-5">
           <SocialSectionTabs value={socialSection} onChange={(v) => setParams({ tab: "social", social: v }, { replace: true })} />
           {socialSection === "documents" && (
-            <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
-              <div className="min-w-0 space-y-4">
+            // Dosije bez bočne kolone: obrasci zauzimaju celu širinu (termini su u kalendaru)
+            <div className="min-w-0 space-y-4">
                 <DossierSwitch value={dossierPart} onChange={(v) => setParams({ tab: "social", social: "documents", dosije: v === "assessment" ? "procena" : "prijem" }, { replace: true })} />
                 <SocialFormsPanel
                   key={dossierPart}
@@ -251,10 +251,6 @@ export default function PatientPage() {
                   groups={dossierPart === "admission" ? ["admission"] : ["professional", "end"]}
                   title={dossierPart === "admission" ? "Prijem korisnika" : "Procena i stručni rad"}
                 />
-              </div>
-              <div className="space-y-6">
-                <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
-              </div>
             </div>
           )}
           {socialSection === "profile" && <SocialProfileCard patientId={patient._id} canWrite={canWriteSocial} />}
