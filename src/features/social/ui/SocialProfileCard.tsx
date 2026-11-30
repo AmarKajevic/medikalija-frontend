@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { LuHistory, LuIdCard, LuPencil, LuPhone } from "react-icons/lu";
+import { LuFilePen, LuHeartPulse, LuHistory, LuHouse, LuIdCard, LuPencil, LuPhone, LuScale, LuTreePine, LuUser } from "react-icons/lu";
+import { ACCENTS, type Accent } from "@shared/ui/accent";
 import { Card, CardBody, CardHeader } from "@shared/ui/card/Card";
 import Button from "@shared/ui/button/Button";
 import Badge from "@shared/ui/badge/Badge";
@@ -29,6 +30,7 @@ import {
   useSocialProfile,
 } from "@features/social/dossier";
 import SocialProfileDialog from "./SocialProfileDialog";
+import type { FieldGroup } from "./ResidentFormFields";
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -39,14 +41,41 @@ function Item({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+// Odeljak kartona: obojen naslov sa ikonicom (boje razlikuju i daltonisti) i dugme za izmenu
+// samo tog odeljka.
+function Section({ title, icon, accent, onEdit, list = false, children }: { title: string; icon: ReactNode; accent: Accent; onEdit?: () => void; list?: boolean; children: ReactNode }) {
+  const a = ACCENTS[accent];
   return (
-    <section>
-      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{title}</h4>
-      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">{children}</dl>
+    <section className={`rounded-xl border border-l-4 border-gray-200 ${a.border} bg-white dark:border-gray-800 dark:bg-white/[0.02]`} aria-label={title}>
+      <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2.5 dark:border-gray-800">
+        <h4 className={`flex items-center gap-2 text-sm font-semibold ${a.text}`}>
+          <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${a.soft}`} aria-hidden>
+            {icon}
+          </span>
+          {title}
+        </h4>
+        {onEdit && (
+          <Button size="xs" variant="outline" startIcon={<LuPencil className="h-3.5 w-3.5" />} onClick={onEdit} aria-label={`Izmeni: ${title}`}>
+            Izmeni
+          </Button>
+        )}
+      </header>
+      <div className="px-4 py-3">{list ? children : <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">{children}</dl>}</div>
     </section>
   );
 }
+
+/** Odeljci kartona i polja koja se menjaju dugmetom "Izmeni" u odeljku */
+const SECTIONS: Record<string, { title: string; groups: FieldGroup[] }> = {
+  personal: { title: "Lični podaci", groups: ["basic", "personal"] },
+  origin: { title: "Poreklo i porodično stanje", groups: ["origin"] },
+  admission: { title: "Prijem", groups: ["admission", "obligor", "contract", "end"] },
+  placement: { title: "Smeštaj i prihodi", groups: ["placement", "staff"] },
+  legal: { title: "Pravni status", groups: ["legal"] },
+  contacts: { title: "Porodica i kontakti", groups: ["contacts"] },
+};
+type SectionKey = keyof typeof SECTIONS;
+type Editing = false | { mode: "detailed" | "social"; section: SectionKey | null };
 
 const ACTION_LABEL: Record<string, string> = {
   "patient.create": "Korisnik je unet",
@@ -118,14 +147,15 @@ function HistoryDialog({ open, onClose, patientId }: { open: boolean; onClose: (
 // Socijalni dosije: lični i pravni podaci korisnika, osnov smeštaja i kontakti.
 export default function SocialProfileCard({ patientId, canWrite }: { patientId: string; canWrite: boolean }) {
   const { data, isLoading, isError, refetch } = useSocialProfile(patientId);
-  const [editing, setEditing] = useState<false | "detailed" | "social">(false);
+  const [editing, setEditing] = useState<Editing>(false);
+  const edit = (section: SectionKey) => (canWrite && data ? () => setEditing({ mode: "detailed", section }) : undefined);
   const [history, setHistory] = useState(false);
   const [params, setParams] = useSearchParams();
   // "Dopuni karton" iz liste obrazaca otvara izmenu na kartici koja nedostaje (?edit=social|detailed)
   const editParam = params.get("edit");
   useEffect(() => {
     if (!canWrite || !data || (editParam !== "social" && editParam !== "detailed")) return;
-    setEditing(editParam);
+    setEditing({ mode: editParam, section: null });
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -153,14 +183,14 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               Istorija
             </Button>
             {canWrite && (
-              <Button size="xs" variant="outline" startIcon={<LuPencil className="h-3.5 w-3.5" />} onClick={() => setEditing("detailed")} disabled={!data}>
-                {p ? "Izmeni" : "Dopuni podatke"}
+              <Button size="xs" variant="ghost" startIcon={<LuPencil className="h-3.5 w-3.5" />} onClick={() => setEditing({ mode: "detailed", section: null })} disabled={!data}>
+                {p ? "Izmeni sve" : "Dopuni podatke"}
               </Button>
             )}
           </div>
         }
       />
-      <CardBody className="space-y-5">
+      <CardBody className="space-y-4">
         {isLoading ? (
           <Skeleton className="h-40" />
         ) : isError || !patient ? (
@@ -177,7 +207,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               </div>
             </div>
 
-            <Section title="Lični podaci">
+            <Section title="Lični podaci" icon={<LuUser className="h-4 w-4" />} accent="blue" onEdit={edit("personal")}>
               <Item label="Ime i prezime">
                 {patient.name} {patient.lastName}
               </Item>
@@ -194,7 +224,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Izabrani lekar">{p?.chosenDoctor}</Item>
             </Section>
 
-            <Section title="Poreklo i porodično stanje">
+            <Section title="Poreklo i porodično stanje" icon={<LuTreePine className="h-4 w-4" />} accent="purple" onEdit={edit("origin")}>
               <Item label="Otac">{p?.fatherName}</Item>
               <Item label="Majka">{[p?.motherName, p?.motherMaidenName ? `rođ. ${p.motherMaidenName}` : ""].filter(Boolean).join(", ")}</Item>
               <Item label="Prezime pre braka">{p?.maidenName}</Item>
@@ -205,7 +235,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Telefon / e-pošta">{[p?.phone, p?.email].filter(Boolean).join(" · ")}</Item>
             </Section>
 
-            <Section title="Prijem">
+            <Section title="Prijem" icon={<LuFilePen className="h-4 w-4" />} accent="orange" onEdit={edit("admission")}>
               <Item label="Datum zahteva">{formatDay(p?.requestDate)}</Item>
               <Item label="Podnosilac zahteva">
                 {p?.applicant?.kind === "self"
@@ -234,7 +264,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               {patient.dischargeDate && <Item label="Osnov prestanka smeštaja">{DISCHARGE_REASONS[(p?.dischargeReason ?? 0) - 1]}</Item>}
             </Section>
 
-            <Section title="Smeštaj i prihodi">
+            <Section title="Smeštaj i prihodi" icon={<LuHouse className="h-4 w-4" />} accent="green" onEdit={edit("placement")}>
               <Item label="Datum prijema">{formatDay(patient.admissionDate)}</Item>
               <Item label="Osnov smeštaja">{PLACEMENT_LABEL[p?.placementBasis ?? ""]}</Item>
               {p?.placementBasis === "contract" && <Item label="Ugovor">{[p.contractNumber, formatDay(p.contractDate)].filter(Boolean).join(" od ")}</Item>}
@@ -251,7 +281,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Zaduženi zaposleni">{p?.assignedStaff ? `${p.assignedStaff.name} ${p.assignedStaff.lastName} · ${roleLabel(p.assignedStaff.role)}` : ""}</Item>
             </Section>
 
-            <Section title="Pravni status">
+            <Section title="Pravni status" icon={<LuScale className="h-4 w-4" />} accent="vermillion" onEdit={edit("legal")}>
               <Item label="Poslovna sposobnost">{LEGAL_CAPACITY_LABEL[p?.legalCapacity ?? ""]}</Item>
               {p?.guardian?.name && (
                 <>
@@ -262,8 +292,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Osoba od poverenja">{[p?.trustedPerson?.name, p?.trustedPerson?.relation, p?.trustedPerson?.phone].filter(Boolean).join(" · ")}</Item>
             </Section>
 
-            <section>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Porodica i kontakti</h4>
+            <Section title="Porodica i kontakti" icon={<LuPhone className="h-4 w-4" />} accent="sky" onEdit={edit("contacts")} list>
               {!p?.contacts.length ? (
                 <p className="text-sm text-gray-400">{patient.contactPerson || "Nema unetih kontakata."}</p>
               ) : (
@@ -287,11 +316,30 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
                   ))}
                 </ul>
               )}
-            </section>
+            </Section>
+
+            <Section
+              title="Socijalno-zdravstveni podaci (obrazac 4.0)"
+              icon={<LuHeartPulse className="h-4 w-4" />}
+              accent="blue"
+              onEdit={canWrite && data ? () => setEditing({ mode: "social", section: null }) : undefined}
+              list
+            >
+              <p className="text-sm text-gray-600 dark:text-gray-400">Zdravstveno stanje, pokretljivost, navike i potrebe korisnika — popunjava obrazac 4.0 (socijalno-anamnestički list).</p>
+            </Section>
           </>
         )}
       </CardBody>
-      {canWrite && patient && <SocialProfileDialog open={!!editing} onClose={() => setEditing(false)} patient={patient} profile={p} initialMode={editing || "detailed"} />}
+      {canWrite && patient && (
+        <SocialProfileDialog
+          open={!!editing}
+          onClose={() => setEditing(false)}
+          patient={patient}
+          profile={p}
+          initialMode={editing ? editing.mode : "detailed"}
+          section={editing && editing.section ? SECTIONS[editing.section] : null}
+        />
+      )}
       <HistoryDialog open={history} onClose={() => setHistory(false)} patientId={patientId} />
     </Card>
   );

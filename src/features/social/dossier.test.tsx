@@ -97,6 +97,41 @@ describe("podaci korisnika", () => {
   });
 });
 
+describe("karton po odeljcima", () => {
+  it("izmena jednog odeljka prikazuje samo njegova polja, bez kartica", () => {
+    renderWithProviders(<SocialProfileDialog open onClose={vi.fn()} patient={patient} profile={null} section={{ title: "Pravni status", groups: ["legal"] }} />);
+    expect(screen.getByRole("dialog", { name: "Izmena: Pravni status" })).toBeInTheDocument();
+    expect(screen.getByText("Pravni status", { selector: "legend" })).toBeInTheDocument();
+    expect(screen.queryByText("Osnovni podaci", { selector: "legend" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Porodica i kontakti", { selector: "legend" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Detaljni podaci" })).not.toBeInTheDocument();
+  });
+
+  it("karton: obojeni odeljci, svaki sa svojim dugmetom Izmeni", async () => {
+    api.get.mockResolvedValue({ data: { patient, profile: null } });
+    const { default: SocialProfileCard } = await import("./ui/SocialProfileCard");
+    const { user } = renderWithProviders(<SocialProfileCard patientId="p1" canWrite />);
+    for (const title of ["Lični podaci", "Poreklo i porodično stanje", "Prijem", "Smeštaj i prihodi", "Pravni status", "Porodica i kontakti"]) {
+      expect(await screen.findByRole("button", { name: `Izmeni: ${title}` })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("button", { name: "Izmeni: Porodica i kontakti" }));
+    const dialog = screen.getByRole("dialog", { name: "Izmena: Porodica i kontakti" });
+    expect(within(dialog).getByRole("button", { name: /Dodaj kontakt/ })).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/JMBG/)).not.toBeInTheDocument();
+  });
+});
+
+describe("dosije", () => {
+  it("dva dugmeta: prijem korisnika i procena", async () => {
+    const { default: DossierSwitch } = await import("./ui/DossierSwitch");
+    const onChange = vi.fn();
+    const { user } = renderWithProviders(<DossierSwitch value="admission" onChange={onChange} />);
+    expect(screen.getByRole("tab", { name: /Prijem korisnika/ })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: /Procena/ }));
+    expect(onChange).toHaveBeenCalledWith("assessment");
+  });
+});
+
 describe("novi korisnik", () => {
   it("osnovni podaci: obavezni ime, prezime i datum prijema; čuva se samo uneto", async () => {
     api.post.mockResolvedValue({ data: { patient: { ...patient, _id: "new" }, profile: {} } });

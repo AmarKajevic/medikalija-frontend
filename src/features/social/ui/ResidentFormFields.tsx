@@ -32,6 +32,8 @@ import SocialHealthFields from "./SocialHealthFields";
 
 /** Kartice unosa: osnovni, detaljni i socijalno-zdravstveni podaci (obrazac 4) */
 export type FormMode = "basic" | "detailed" | "social";
+/** Odeljci detaljnog unosa — izmena jednog odeljka kartona prikazuje samo njegova polja */
+export type FieldGroup = "basic" | "personal" | "placement" | "origin" | "admission" | "obligor" | "contract" | "end" | "legal" | "contacts" | "staff";
 
 interface Props {
   mode: FormMode;
@@ -44,11 +46,14 @@ interface Props {
   admission?: { value: string; onChange: (v: string) => void };
   /** Greške obaveznih polja posle pokušaja čuvanja */
   errors?: Partial<Record<"name" | "lastName" | "admissionDate", string>>;
+  /** Samo ovi odeljci (izmena jednog odeljka kartona); bez toga svi */
+  only?: FieldGroup[];
 }
 
 const EMPTY_CONTACT: SocialContact = { name: "", relation: "", phone: "", email: "", address: "", emergency: false, note: "" };
 
-function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Group({ title, hint, children, visible = true }: { title: string; hint?: string; children: ReactNode; visible?: boolean }) {
+  if (!visible) return null;
   return (
     <fieldset className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
       <legend className="px-1 text-sm font-semibold text-gray-900 dark:text-white/90">{title}</legend>
@@ -72,8 +77,9 @@ const options = (labels: Record<string, string>, empty = "Nije uneto") => (
 // Polja korisnika. "Osnovni podaci" je kratka forma za brz unos; "Detaljni" dodaje sve što treba
 // dokumentima (JMBG, staratelj, osnov smeštaja, porodica...). Sve osim imena, prezimena i datuma
 // prijema je neobavezno i može se dopuniti kasnije.
-export default function ResidentFormFields({ mode, basics, onBasics, profile, onProfile, staff, admission, errors = {} }: Props) {
+export default function ResidentFormFields({ mode, basics, onBasics, profile, onProfile, staff, admission, errors = {}, only }: Props) {
   const id = useId();
+  const show = (g: FieldGroup) => !only || only.includes(g);
   const f = (key: string) => `${id}-${key}`;
   const text = (key: keyof SocialProfileInput) => ({
     id: f(key),
@@ -103,7 +109,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
 
   return (
     <div className="space-y-5">
-      <Group title="Osnovni podaci">
+      <Group visible={show("basic")} title="Osnovni podaci">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Ime" htmlFor={f("name")} error={errors.name}>
             <Input id={f("name")} value={basics.name} onChange={(e) => onBasics({ name: e.target.value })} invalid={!!errors.name} autoFocus autoComplete="off" />
@@ -160,7 +166,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
 
       {mode === "detailed" && (
         <>
-          <Group title="Lični podaci">
+          <Group visible={show("personal")} title="Lični podaci">
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Ime jednog roditelja" htmlFor={f("parentName")}>
                 <Input {...text("parentName")} />
@@ -206,7 +212,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </div>
           </Group>
 
-          <Group title="Smeštaj i prihodi">
+          <Group visible={show("placement")} title="Smeštaj i prihodi">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Broj dosijea" htmlFor={f("dossierNumber")}>
                 <Input {...text("dossierNumber")} placeholder="npr. SR-2026/087" />
@@ -257,7 +263,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
           </Group>
 
-          <Group title="Poreklo i porodično stanje" hint="Za obrasce 4 i 4.1 (socijalno-anamnestički list, opšti podaci).">
+          <Group visible={show("origin")} title="Poreklo i porodično stanje" hint="Za obrasce 4 i 4.1 (socijalno-anamnestički list, opšti podaci).">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Prezime i ime oca" htmlFor={f("fatherName")}>
                 <Input {...text("fatherName")} />
@@ -295,7 +301,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
           </Group>
 
-          <Group title="Prijem i podnosilac zahteva" hint="Podnosilac potpisuje zahtev, izjave i ugovor (kao obveznik). Kad zahtev podnosi sam korisnik, koriste se njegovi podaci.">
+          <Group visible={show("admission")} title="Prijem i podnosilac zahteva" hint="Podnosilac potpisuje zahtev, izjave i ugovor (kao obveznik). Kad zahtev podnosi sam korisnik, koriste se njegovi podaci.">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Datum zahteva za prijem" htmlFor={f("requestDate")}>
                 <DateInput id={f("requestDate")} value={profile.requestDate ?? ""} onChange={(v) => onProfile({ requestDate: v || null })} fromYear={2000} />
@@ -346,7 +352,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </div>
           </Group>
 
-          <Group title="Obveznik ugovora" hint="Srodnik ili drugo lice koje uz korisnika potpisuje ugovor o smeštaju i plaća smeštaj (kolona „Obveznik ugovora“ i potpis „2. Srodnik“).">
+          <Group visible={show("obligor")} title="Obveznik ugovora" hint="Srodnik ili drugo lice koje uz korisnika potpisuje ugovor o smeštaju i plaća smeštaj (kolona „Obveznik ugovora“ i potpis „2. Srodnik“).">
             <Field
               label="Obveznik"
               htmlFor={f("ob-source")}
@@ -396,7 +402,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             )}
           </Group>
 
-          <Group title="Ugovor o smeštaju" hint="Čl. 2 (soba), čl. 3 (kategorija korisnika), čl. 7 (cena), čl. 10 (račun) i čl. 11 (poverenik).">
+          <Group visible={show("contract")} title="Ugovor o smeštaju" hint="Čl. 2 (soba), čl. 3 (kategorija korisnika), čl. 7 (cena), čl. 10 (račun) i čl. 11 (poverenik).">
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Soba" htmlFor={f("roomType")}>
                 <Select id={f("roomType")} value={profile.contract.roomType} onChange={(e) => setContract({ roomType: e.target.value as SocialProfileInput["contract"]["roomType"] })}>
@@ -451,7 +457,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </div>
           </Group>
 
-          <Group title="Prestanak smeštaja" hint="Za odluku o prestanku smeštaja (obrazac 14); datum je datum otpusta.">
+          <Group visible={show("end")} title="Prestanak smeštaja" hint="Za odluku o prestanku smeštaja (obrazac 14); datum je datum otpusta.">
             <Field label="Osnov prestanka" htmlFor={f("dischargeReason")}>
               <Select id={f("dischargeReason")} value={String(profile.dischargeReason || "")} onChange={(e) => onProfile({ dischargeReason: Number(e.target.value) || 0 })}>
                 <option value="">Nije izabran</option>
@@ -464,7 +470,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
           </Group>
 
-          <Group title="Pravni status">
+          <Group visible={show("legal")} title="Pravni status">
             <Field label="Poslovna sposobnost" htmlFor={f("legalCapacity")}>
               <Select {...text("legalCapacity")}>{options(LEGAL_CAPACITY_LABEL)}</Select>
             </Field>
@@ -504,7 +510,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </div>
           </Group>
 
-          <Group title="Porodica i kontakti" hint="Prvi hitni kontakt postaje „kontakt osoba“ korisnika i vidi se svuda u aplikaciji.">
+          <Group visible={show("contacts")} title="Porodica i kontakti" hint="Prvi hitni kontakt postaje „kontakt osoba“ korisnika i vidi se svuda u aplikaciji.">
             {profile.contacts.map((c, i) => (
               <div key={c._id ?? i} className="grid gap-3 rounded-lg bg-gray-50 p-3 dark:bg-white/[0.03] sm:grid-cols-[1.2fr_0.8fr_1fr_1fr_auto]">
                 <Input aria-label={`Kontakt ${i + 1}: ime i prezime`} value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} placeholder="Ime i prezime" />
@@ -528,7 +534,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Button>
           </Group>
 
-          <Group title="Zaduženi zaposleni" hint="Prati individualni plan i kontakt sa porodicom (čl. 10 st. 4).">
+          <Group visible={show("staff")} title="Zaduženi zaposleni" hint="Prati individualni plan i kontakt sa porodicom (čl. 10 st. 4).">
             <Field label="Zaduženi zaposleni" htmlFor={f("assignedStaff")}>
               <Select id={f("assignedStaff")} value={profile.assignedStaff ?? ""} onChange={(e) => onProfile({ assignedStaff: e.target.value || null })}>
                 <option value="">Nije određen</option>

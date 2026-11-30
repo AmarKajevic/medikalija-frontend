@@ -25,6 +25,7 @@ import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import SocialProfileCard from "@features/social/ui/SocialProfileCard";
 import SocialFormsPanel from "@features/social/ui/SocialFormsPanel";
 import FillTemplateCard from "@features/social/ui/FillTemplateCard";
+import DossierSwitch from "@features/social/ui/DossierSwitch";
 import PatientHeader from "@features/patients/ui/profile/PatientHeader";
 import SpecificationSummaryCard from "@features/patients/ui/profile/SpecificationSummaryCard";
 import PatientActivity from "@features/patients/ui/profile/PatientActivity";
@@ -136,6 +137,8 @@ export default function PatientPage() {
   const tabs = tabsFor(role);
   const tab = tabs.includes(params.get("tab") as TabKey) ? (params.get("tab") as TabKey) : tabs[0]!;
   const socialSection = (["documents", "profile", "notes"] as const).find((s) => s === params.get("social")) ?? "documents";
+  // Dosije: obrasci za prijem korisnika ili procena (stručni rad i prestanak smeštaja)
+  const dossierPart = params.get("dosije") === "procena" ? "assessment" : "admission";
   const patientName = `${patient.name} ${patient.lastName}`;
   const close = () => setDialog(null);
   // Specifikacija se otvara kao "u toku": kad se skloni, ostaje kartica dole desno na svakoj stranici
@@ -239,15 +242,24 @@ export default function PatientPage() {
             value={socialSection}
             onChange={(v) => setParams({ tab: "social", social: v }, { replace: true })}
             items={[
-              { value: "documents", label: "Dokumentacija" },
+              { value: "documents", label: "Dosije" },
               { value: "profile", label: "Karton" },
               { value: "notes", label: "Beleške" },
             ]}
           />
           {socialSection === "documents" && (
             <div className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
-              <div className="min-w-0">
-                <SocialFormsPanel patientId={patient._id} patientName={patientName} canWrite={canWriteSocial && !discharged} active={!discharged} />
+              <div className="min-w-0 space-y-4">
+                <DossierSwitch value={dossierPart} onChange={(v) => setParams({ tab: "social", social: "documents", dosije: v === "assessment" ? "procena" : "prijem" }, { replace: true })} />
+                <SocialFormsPanel
+                  key={dossierPart}
+                  patientId={patient._id}
+                  patientName={patientName}
+                  canWrite={canWriteSocial && !discharged}
+                  active={!discharged}
+                  groups={dossierPart === "admission" ? ["admission"] : ["professional", "end"]}
+                  title={dossierPart === "admission" ? "Prijem korisnika" : "Procena i stručni rad"}
+                />
               </div>
               <div className="space-y-6">
                 <FillTemplateCard patientId={patient._id} patientName={patientName} />
