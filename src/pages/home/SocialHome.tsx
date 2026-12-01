@@ -34,7 +34,7 @@ import { notify } from "@shared/lib/notify";
 import { formatDay } from "@shared/lib/calendarDay";
 import { describeWhen, useCalendarEvents } from "@features/calendar/model";
 import { eventColorClass } from "@features/calendar/colors";
-import { usePatients } from "@features/patients/hooks/usePatients";
+import { newestFirst, usePatients } from "@features/patients/hooks/usePatients";
 import { useFollowUpDone, useSocialNotes } from "@features/social/model";
 import { DEADLINE_LABEL, useSocialDeadlines } from "@features/social/dossier";
 import { buildSocialTasks, daysFrom, filterTasks, SocialTask, TaskFilter } from "@features/social/lib/tasks";
@@ -42,7 +42,7 @@ import SocialNotesList from "@features/social/ui/SocialNotesList";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
 
-type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null };
+type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null; createdAt?: string };
 
 /** Profil korisnika na socijalnoj sekciji (dosije, karton ili beleške) */
 const socialLink = (id: string, section: "documents" | "profile" | "notes" = "documents") => `${paths.patient(id)}?tab=social&social=${section}`;
@@ -97,10 +97,10 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   const residents = useMemo(() => {
     const base = listFilter === "discharged" ? discharged : listFilter === "new" ? newcomers : active;
     const q = query.trim();
-    return base
-      .filter((p) => !q || matchesSearch(`${p.name} ${p.lastName}`, q))
-      .slice()
-      .sort((a, b) => `${a.lastName} ${a.name}`.localeCompare(`${b.lastName} ${b.name}`, "sr"));
+    const filtered = base
+      .filter((p) => !q || matchesSearch(`${p.name} ${p.lastName}`, q));
+    // Poslednji dodati korisnici prvi
+    return newestFirst(filtered);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
   }, [patients, listFilter, query]);
 

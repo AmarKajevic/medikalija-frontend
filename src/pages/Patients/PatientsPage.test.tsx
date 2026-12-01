@@ -5,14 +5,15 @@ import type { User } from "@shared/types/index";
 
 const auth = vi.hoisted(() => ({ user: null as User | null }));
 vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
-vi.mock("@features/patients/hooks/usePatients", () => ({
+vi.mock("@features/patients/hooks/usePatients", async (orig) => ({
+  ...(await orig<typeof import("@features/patients/hooks/usePatients")>()),
   usePatients: () => ({
     isLoading: false,
     isError: false,
     data: {
       patients: [
-        { _id: "1", name: "Milica", lastName: "Jovanović", dateOfBirth: "1938-04-12T00:00:00Z", admissionDate: "2026-09-25T00:00:00Z", contactPerson: "Jovan" },
-        { _id: "2", name: "Ljubica", lastName: "Živković", dateOfBirth: "1935-01-20T00:00:00Z", admissionDate: "2026-10-22T00:00:00Z" },
+        { _id: "1", name: "Milica", lastName: "Jovanović", dateOfBirth: "1938-04-12T00:00:00Z", admissionDate: "2026-09-25T00:00:00Z", contactPerson: "Jovan", createdAt: "2026-09-25T08:00:00Z" },
+        { _id: "2", name: "Ljubica", lastName: "Živković", dateOfBirth: "1935-01-20T00:00:00Z", admissionDate: "2026-10-22T00:00:00Z", createdAt: "2026-10-22T08:00:00Z" },
         { _id: "3", name: "Stevan", lastName: "Đurić", dateOfBirth: "1939-06-11T00:00:00Z", admissionDate: "2025-10-01T00:00:00Z", dischargeDate: "2026-10-17T00:00:00Z" },
       ],
     },
@@ -32,9 +33,9 @@ beforeEach(() => {
 });
 
 describe("PatientsPage", () => {
-  it("podrazumevano prikazuje pacijente na smeštaju, sortirane po prezimenu", () => {
+  it("podrazumevano prikazuje pacijente na smeštaju, poslednji dodati prvi", () => {
     renderWithProviders(<PatientsPage />);
-    expect(names()).toEqual(["Milica Jovanović", "Ljubica Živković"]);
+    expect(names()).toEqual(["Ljubica Živković", "Milica Jovanović"]);
     expect(screen.getByRole("tab", { name: /Na smeštaju/ })).toHaveTextContent("2");
   });
 
