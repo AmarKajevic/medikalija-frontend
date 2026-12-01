@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import { ErrorState } from "@shared/ui/feedback/EmptyState";
 import { formatDay, toCalendarDay } from "@shared/lib/calendarDay";
 import { notify } from "@shared/lib/notify";
-import { usePatients } from "@features/patients/hooks/usePatients";
+import { newestFirst, usePatients } from "@features/patients/hooks/usePatients";
 import { useDeletePatient } from "@features/patients/hooks/useDeletePatient";
 import PurgePatientDialog from "@features/patients/ui/PurgePatientDialog";
 import RemoveDuplicatesDialog from "@features/patients/ui/RemoveDuplicatesDialog";
@@ -30,6 +30,7 @@ type PatientRow = {
   dischargeDate?: string | null;
   contactPerson?: string;
   address?: string;
+  createdAt?: string;
 };
 
 type Filter = "active" | "discharged" | "all";
@@ -67,7 +68,8 @@ export default function PatientsPage() {
   const addOpen = params.get("new") === "1";
   const setAddOpen = (open: boolean) => setParams(open ? { new: "1" } : {}, { replace: true });
 
-  const all = useMemo(() => (data?.patients ?? []) as PatientRow[], [data]);
+  // Poslednji dodati prvi (ne zavisi od redosleda u odgovoru)
+  const all = useMemo(() => newestFirst((data?.patients ?? []) as PatientRow[]), [data]);
   const counts = {
     active: all.filter((p) => !p.dischargeDate).length,
     discharged: all.filter((p) => p.dischargeDate).length,
