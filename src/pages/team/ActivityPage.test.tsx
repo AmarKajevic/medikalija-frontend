@@ -72,4 +72,23 @@ describe("ActivityPage", () => {
     expect(screen.getByText("I10 Hipertenzija")).toBeInTheDocument();
     auth.user = { _id: "a1", name: "Ana", lastName: "Admin", role: "admin" };
   });
+
+  it("prikazuje i ostale radnje osoblja (novi korisnik, zalihe), sa filterom po vrsti", async () => {
+    api.get.mockResolvedValue({
+      data: {
+        activity: [
+          { id: "l1", kind: "patients", at: at(13), patient: milica, by: { _id: "a1", name: "Ana", lastName: "Admin", role: "admin" }, title: "Novi korisnik", detail: "", status: "log" },
+          { id: "l2", kind: "inventory", at: at(12), patient: null, by: { _id: "a1", name: "Ana", lastName: "Admin", role: "admin" }, title: "Lek dodat na stanje", detail: "Brufen", status: "log" },
+          { id: "l3", kind: "nesto-novo", at: at(11), patient: null, by: { _id: "a1", name: "Ana", lastName: "Admin", role: "admin" }, title: "Izmena (POST /x)", detail: "", status: "log" },
+        ],
+      },
+    });
+    const { user } = renderWithProviders(<ActivityPage />);
+    expect(await screen.findByText(/Novi korisnik/)).toBeInTheDocument();
+    expect(screen.getByText("Brufen")).toBeInTheDocument();
+    expect(screen.getByText(/Izmena \(POST/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Vrsta unosa"), "inventory");
+    expect(tableRows()).toHaveLength(1);
+    expect(screen.getByText(/Lek dodat na stanje/)).toBeInTheDocument();
+  });
 });

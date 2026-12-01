@@ -1,7 +1,7 @@
 import { ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { LuActivity, LuFlaskConical, LuHandHeart, LuHeartHandshake, LuNotebookPen, LuPackage, LuPill, LuStethoscope, LuUserCheck } from "react-icons/lu";
+import { LuActivity, LuBoxes, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuFolderOpen, LuHandHeart, LuHeartHandshake, LuNotebookPen, LuPackage, LuPencil, LuPill, LuReceipt, LuSettings, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
 import { api } from "@shared/api/api";
 import { isManager, paths } from "@app/paths";
 import { useAuth } from "@app/providers/AuthContext";
@@ -12,8 +12,10 @@ import { Select } from "@shared/ui/form/controls";
 import { ErrorState } from "@shared/ui/feedback/EmptyState";
 import { roleLabel } from "@shared/lib/format";
 
-type Kind = "note" | "medicine" | "article" | "care" | "physio" | "analysis" | "social" | "medical";
-type Status = "pending" | "processing" | "accepted" | "rejected" | "logged" | "direct" | "note";
+// Radnje iz zapisnika (sve ostalo što osoblje uradi) imaju vrstu po oblasti
+type LogKind = "patients" | "dossier" | "billing" | "inventory" | "entries" | "reports" | "calendar" | "catalog" | "staff" | "settings" | "other";
+type Kind = "note" | "medicine" | "article" | "care" | "physio" | "analysis" | "social" | "medical" | LogKind;
+type Status = "pending" | "processing" | "accepted" | "rejected" | "logged" | "direct" | "note" | "log";
 
 export interface StaffActivity {
   id: string;
@@ -36,7 +38,21 @@ const KIND: Record<Kind, { label: string; icon: ReactNode }> = {
   analysis: { label: "Analize", icon: <LuFlaskConical /> },
   social: { label: "Socijalna beleška", icon: <LuHandHeart /> },
   medical: { label: "Lekarski izveštaj", icon: <LuStethoscope /> },
+  patients: { label: "Korisnici", icon: <LuUsers /> },
+  dossier: { label: "Dosije i karton", icon: <LuFolderOpen /> },
+  billing: { label: "Specifikacija", icon: <LuReceipt /> },
+  inventory: { label: "Zalihe", icon: <LuBoxes /> },
+  entries: { label: "Odobravanje", icon: <LuClipboardCheck /> },
+  reports: { label: "Lekarski izveštaj", icon: <LuStethoscope /> },
+  calendar: { label: "Kalendar", icon: <LuCalendarDays /> },
+  catalog: { label: "Šabloni i cene", icon: <LuClipboardList /> },
+  staff: { label: "Osoblje", icon: <LuUserCog /> },
+  settings: { label: "Podešavanja", icon: <LuSettings /> },
+  other: { label: "Izmena", icon: <LuPencil /> },
 };
+
+// Nepoznata vrsta (npr. nova na serveru) se prikazuje kao opšta izmena
+const kindOf = (k: string) => KIND[k as Kind] ?? KIND.other;
 
 const STATUS: Record<Status, { label: string; color: BadgeColor } | null> = {
   pending: { label: "Čeka odobrenje", color: "warning" },
@@ -46,6 +62,7 @@ const STATUS: Record<Status, { label: string; color: BadgeColor } | null> = {
   logged: { label: "Zabeleženo · ne naplaćuje se", color: "light" },
   direct: { label: "Uprava · u specifikaciji", color: "info" },
   note: null,
+  log: null,
 };
 
 const RANGES = [
@@ -141,12 +158,12 @@ export default function ActivityPage() {
       header: "Šta je dodato",
       cell: (a) => (
         <span className="flex min-w-0 items-start gap-2">
-          <span className="mt-0.5 text-gray-400" title={KIND[a.kind].label}>
-            {KIND[a.kind].icon}
+          <span className="mt-0.5 text-gray-400" title={kindOf(a.kind).label}>
+            {kindOf(a.kind).icon}
           </span>
           <span className="min-w-0">
             <span className="block text-gray-800 dark:text-gray-200">
-              <span className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{KIND[a.kind].label}</span>
+              <span className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{kindOf(a.kind).label}</span>
               {a.kind !== "note" && <> · {a.kind === "medical" ? <Link to={paths.report(a.id)} className="text-brand-600 hover:underline dark:text-brand-400">{a.title}</Link> : a.title}</>}
             </span>
             {a.performedAt && new Date(a.performedAt).toDateString() !== new Date(a.at).toDateString() && (
@@ -174,7 +191,7 @@ export default function ActivityPage() {
         title={manager ? "Aktivnosti" : "Rad doktora"}
         description={
           manager
-            ? "Šta je ko od osoblja dodao pacijentima: unosi sestara i fizioterapeuta (i ono što se ne naplaćuje), učinak rada, unosi uprave, socijalne beleške i lekarski izveštaji."
+            ? "Sve što je ko od osoblja uradio: novi korisnici i otpusti, unosi sestara, negovateljica i fizioterapeuta, učinak rada, specifikacije, zalihe, dosije, lekarski izveštaji, kalendar, cenovnici i osoblje."
             : "Potpisani lekarski izveštaji: redovne vizite, kontrole, promene terapije i nalozi za laboratoriju."
         }
       />
@@ -209,7 +226,7 @@ export default function ActivityPage() {
           data={rows}
           loading={isLoading}
           getRowId={(a) => `${a.kind}-${a.id}`}
-          searchText={(a) => `${fullName(a.by)} ${fullName(a.patient)} ${KIND[a.kind].label} ${a.title} ${a.detail}`}
+          searchText={(a) => `${fullName(a.by)} ${fullName(a.patient)} ${kindOf(a.kind).label} ${a.title} ${a.detail}`}
           searchPlaceholder="Pretraži osoblje, pacijenta, unos..."
           initialSort={{ id: "at", dir: "desc" }}
           pageSize={25}
@@ -229,7 +246,7 @@ export default function ActivityPage() {
                   <option value="">Sve vrste</option>
                   {kinds.map((k) => (
                     <option key={k} value={k}>
-                      {KIND[k].label}
+                      {kindOf(k).label}
                     </option>
                   ))}
                 </Select>
