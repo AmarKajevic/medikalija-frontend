@@ -14,7 +14,7 @@ import { roleLabel } from "@shared/lib/format";
 
 // Radnje iz zapisnika (sve ostalo što osoblje uradi) imaju vrstu po oblasti
 type LogKind = "patients" | "dossier" | "billing" | "inventory" | "entries" | "reports" | "calendar" | "catalog" | "staff" | "settings" | "other";
-type Kind = "note" | "medicine" | "article" | "care" | "physio" | "analysis" | "social" | "medical" | LogKind;
+type Kind = "note" | "medicine" | "article" | "care" | "physio" | "analysis" | "social" | "medical" | "physioReport" | LogKind;
 type Status = "pending" | "processing" | "accepted" | "rejected" | "logged" | "direct" | "note" | "log";
 
 export interface StaffActivity {
@@ -38,6 +38,7 @@ const KIND: Record<Kind, { label: string; icon: ReactNode }> = {
   analysis: { label: "Analize", icon: <LuFlaskConical /> },
   social: { label: "Socijalna beleška", icon: <LuHandHeart /> },
   medical: { label: "Lekarski izveštaj", icon: <LuStethoscope /> },
+  physioReport: { label: "Izveštaj fizioterapeuta", icon: <LuActivity /> },
   patients: { label: "Korisnici", icon: <LuUsers /> },
   dossier: { label: "Dosije i karton", icon: <LuFolderOpen /> },
   billing: { label: "Specifikacija", icon: <LuReceipt /> },
@@ -164,7 +165,7 @@ export default function ActivityPage() {
           <span className="min-w-0">
             <span className="block text-gray-800 dark:text-gray-200">
               <span className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{kindOf(a.kind).label}</span>
-              {a.kind !== "note" && <> · {a.kind === "medical" ? <Link to={paths.report(a.id)} className="text-brand-600 hover:underline dark:text-brand-400">{a.title}</Link> : a.title}</>}
+              {a.kind !== "note" && <> · {a.kind === "medical" || a.kind === "physioReport" ? <Link to={a.kind === "medical" ? paths.report(a.id) : paths.physioReport(a.id)} className="text-brand-600 hover:underline dark:text-brand-400">{a.title}</Link> : a.title}</>}
             </span>
             {a.performedAt && new Date(a.performedAt).toDateString() !== new Date(a.at).toDateString() && (
               <span className="block text-xs text-gray-500 dark:text-gray-400">Urađeno: {stamp(a.performedAt)}</span>

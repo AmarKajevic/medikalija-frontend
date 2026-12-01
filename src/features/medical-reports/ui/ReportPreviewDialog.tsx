@@ -11,16 +11,18 @@ interface Props {
   onDownload: () => void;
   onPrint: () => void;
   busy: "preview" | "download" | "print" | null;
+  /** Naslov dijaloga (podrazumevano lekarski izveštaj) */
+  title?: string;
 }
 
 // Pregled lekarskog izveštaja pre štampe: tačno onaj PDF koji će biti odštampan ili preuzet.
-export default function ReportPreviewDialog({ url, draft = false, onClose, onDownload, onPrint, busy }: Props) {
+export default function ReportPreviewDialog({ url, draft = false, onClose, onDownload, onPrint, busy, title = "Pregled lekarskog izveštaja" }: Props) {
   return (
     <Dialog
       open={!!url}
       onClose={onClose}
       size="full"
-      title="Pregled lekarskog izveštaja"
+      title={title}
       description="Ovako će izgledati odštampan izveštaj."
       scrollBody={false}
       footer={
@@ -40,7 +42,7 @@ export default function ReportPreviewDialog({ url, draft = false, onClose, onDow
         </>
       }
     >
-      {url && <iframe src={url} title="Lekarski izveštaj (PDF)" className="h-full w-full flex-1 border-0 bg-gray-100 dark:bg-gray-800" />}
+      {url && <iframe src={url} title={`${title} (PDF)`} className="h-full w-full flex-1 border-0 bg-gray-100 dark:bg-gray-800" />}
     </Dialog>
   );
 }

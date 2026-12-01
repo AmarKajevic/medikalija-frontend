@@ -44,6 +44,9 @@ export const paths = {
   report: (id: string) => `/reports/${id}`,
   social: "/social",
   physio: "/physio",
+  physioReports: "/physio?view=reports",
+  physioReport: (id: string) => `/physio/reports/${id}`,
+  newPhysioReport: (patientId?: string) => `/physio/reports/new${patientId ? `?patient=${patientId}` : ""}`,
 } as const;
 
 export type Role = "admin" | "main-nurse" | "nurse" | "doctor" | "social-worker" | "physiotherapist" | "caregiver";
@@ -68,6 +71,9 @@ export const ACTIVITY_ROLES: Role[] = ["admin", "main-nurse", "nurse", "doctor"]
 export const PERIOD_SCHEDULE_ROLES: Role[] = ["admin", "main-nurse", "social-worker"];
 /** Fizikalna terapija: fizioterapeut beleži, uprava pregleda i odobrava vanredne */
 export const PHYSIO_ROLES: Role[] = ["admin", "main-nurse", "physiotherapist"];
+/** Izveštaj fizioterapeuta: piše fizioterapeut (i admin), čita i zdravstveno osoblje */
+export const PHYSIO_REPORT_READ_ROLES: Role[] = ["admin", "main-nurse", "nurse", "doctor", "physiotherapist"];
+export const PHYSIO_REPORT_WRITE_ROLES: Role[] = ["admin", "physiotherapist"];
 /** Socijalni karton: čitaju */
 export const SOCIAL_READ_ROLES: Role[] = ["admin", "main-nurse", "doctor", "social-worker"];
 /** Socijalni karton: pišu */

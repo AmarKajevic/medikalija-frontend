@@ -4,7 +4,7 @@ import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router"
 import ErrorBoundary from "@shared/ui/feedback/ErrorBoundary";
 import AppShell from "@widgets/shell/AppShell";
 import { PageLoader } from "@shared/ui/feedback/Spinner";
-import { ACTIVITY_ROLES, CARE_ROLES, CLINICAL_ROLES, MANAGER_ROLES, paths, PERIOD_SCHEDULE_ROLES, REPORT_READ_ROLES, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES } from "@app/paths";
+import { ACTIVITY_ROLES, CARE_ROLES, CLINICAL_ROLES, MANAGER_ROLES, paths, PERIOD_SCHEDULE_ROLES, PHYSIO_REPORT_READ_ROLES, REPORT_READ_ROLES, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES } from "@app/paths";
 import { LegacyRedirect, RequireAuth, RequireRole } from "@app/routing/guards";
 import SignInPage from "@pages/auth/SignInPage";
 import AcceptLinkPage from "@pages/auth/AcceptLinkPage";
@@ -35,6 +35,7 @@ const ApprovalsPage = lazy(pages.ApprovalsPage);
 const CareLogPage = lazy(pages.CareLogPage);
 const ReportsPage = lazy(pages.ReportsPage);
 const ReportPage = lazy(pages.ReportPage);
+const PhysioReportPage = lazy(pages.PhysioReportPage);
 const SocialPage = lazy(pages.SocialPage);
 const CatalogPage = lazy(pages.CatalogPage);
 
@@ -133,6 +134,7 @@ export default function App() {
             <Route path="/care-log" element={managers(<CareLogPage />)} />
             <Route path="/reports" element={<RequireRole roles={REPORT_READ_ROLES}><ReportsPage /></RequireRole>} />
             <Route path="/reports/:reportId" element={clinical(<ReportPage />)} />
+            <Route path="/physio/reports/:reportId" element={<RequireRole roles={PHYSIO_REPORT_READ_ROLES}><PhysioReportPage /></RequireRole>} />
             <Route path="/physio" element={<RequireRole roles={PHYSIO_ROLES}><PhysioPage /></RequireRole>} />
             {/* Šabloni i cene: sekcije unutar jedne stranice; dozvole po sekciji proverava stranica */}
             <Route path="/templates/:section?" element={managers(<CatalogPage />)} />

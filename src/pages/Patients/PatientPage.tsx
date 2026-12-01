@@ -19,6 +19,7 @@ import EntryList from "@features/nurse-entries/ui/EntryList";
 import PatientAppointments from "@features/calendar/ui/PatientAppointments";
 import { usePendingSummary } from "@features/nurse-entries/model";
 import PatientReports from "@features/medical-reports/ui/PatientReports";
+import PhysioReportsList from "@features/physio-reports/ui/PhysioReportsList";
 import { useSocialNotes } from "@features/social/model";
 import SocialNotesList from "@features/social/ui/SocialNotesList";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
@@ -207,7 +208,11 @@ export default function PatientPage() {
 
       {tab === "medical" && hasRole(role, CLINICAL_ROLES) && (
         <div className="grid items-start gap-6 xl:grid-cols-[1fr_380px]">
-          <PatientReports patientId={patient._id} canWrite={role === "doctor" || role === "admin"} />
+          <div className="min-w-0 space-y-6">
+            <PatientReports patientId={patient._id} canWrite={role === "doctor" || role === "admin"} />
+            {/* Izveštaji fizioterapeuta: doktor i sestre ih čitaju uz lekarske */}
+            <PhysioReportsList patientId={patient._id} canWrite={false} />
+          </div>
           <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
         </div>
       )}
@@ -230,6 +235,9 @@ export default function PatientPage() {
               <EntryList patientId={patient._id} type={["physio"]} />
             </CardBody>
           </Card>
+          <div className="lg:col-span-2">
+            <PhysioReportsList patientId={patient._id} canWrite={(role === "physiotherapist" || role === "admin") && !patient.dischargeDate} />
+          </div>
         </div>
       )}
 
