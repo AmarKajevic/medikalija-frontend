@@ -521,7 +521,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                   type="button"
                   onClick={() => onProfile({ contacts: profile.contacts.filter((_, j) => j !== i) })}
                   aria-label={`Ukloni kontakt ${c.name || i + 1}`}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-400 hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-500/10"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#D55E00]/10 text-[#A34700] hover:bg-[#D55E00]/20 dark:bg-[#D55E00]/20 dark:text-[#FF9A5C]"
                 >
                   <LuTrash2 className="h-4 w-4" />
                 </button>

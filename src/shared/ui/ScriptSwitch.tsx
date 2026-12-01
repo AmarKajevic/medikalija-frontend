@@ -19,7 +19,7 @@ export default function ScriptSwitch({ className = "" }: { className?: string })
           aria-pressed={script === o.value}
           onClick={() => setScript(o.value)}
           className={`rounded-md px-2 py-1.5 text-xs font-medium transition ${
-            script === o.value ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white" : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white"
+            script === o.value ? "bg-brand-600 text-white shadow-theme-xs" : "text-[#005A8C] hover:bg-[#0072B2]/15 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/25"
           }`}
         >
           {o.label}

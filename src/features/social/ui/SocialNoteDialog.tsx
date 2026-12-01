@@ -114,7 +114,7 @@ export default function SocialNoteDialog({ open, onClose, note, patientId }: Pro
                 aria-pressed={form.category === c.value}
                 onClick={() => set({ category: c.value })}
                 className={`rounded-full border px-3 py-1 text-sm transition ${
-                  form.category === c.value ? "border-brand-400 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                  form.category === c.value ? "border-brand-400 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
                 }`}
               >
                 {c.label}

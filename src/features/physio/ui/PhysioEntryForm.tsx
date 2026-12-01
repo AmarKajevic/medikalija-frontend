@@ -85,7 +85,7 @@ export default function PhysioEntryForm({ patientId: fixedPatient }: { patientId
               aria-pressed={extra === o.value}
               onClick={() => setExtra(o.value)}
               className={`rounded-xl border px-3 py-2 text-left transition ${
-                extra === o.value ? "border-brand-400 bg-brand-50 ring-1 ring-brand-400 dark:border-brand-500/60 dark:bg-brand-500/10" : "border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/[0.03]"
+                extra === o.value ? "border-brand-400 bg-brand-50 ring-1 ring-brand-400 dark:border-brand-500/60 dark:bg-brand-500/10" : "border-[#0072B2]/35 bg-[#0072B2]/5 hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:bg-[#0072B2]/10"
               }`}
             >
               <span className="block text-sm font-semibold text-gray-900 dark:text-white/90">{o.title}</span>
@@ -112,7 +112,7 @@ export default function PhysioEntryForm({ patientId: fixedPatient }: { patientId
             <label
               key={k}
               className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition ${
-                kind === k ? "border-brand-400 bg-brand-50 ring-1 ring-brand-400 dark:border-brand-500/60 dark:bg-brand-500/10" : "border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/[0.03]"
+                kind === k ? "border-brand-400 bg-brand-50 ring-1 ring-brand-400 dark:border-brand-500/60 dark:bg-brand-500/10" : "border-[#0072B2]/35 bg-[#0072B2]/5 hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:bg-[#0072B2]/10"
               }`}
             >
               <input type="radio" name={`${ids.patient}-kind`} checked={kind === k} onChange={() => setKind(k)} className="accent-brand-600" />
@@ -134,7 +134,7 @@ export default function PhysioEntryForm({ patientId: fixedPatient }: { patientId
           </Field>
         </div>
       ) : (
-        <button type="button" onClick={() => setCustomTime(true)} className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
+        <button type="button" onClick={() => setCustomTime(true)} className="flex items-center gap-1.5 text-xs font-medium text-[#005A8C] hover:bg-[#0072B2]/15 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/25">
           <LuClock className="h-3.5 w-3.5" /> Urađeno sada · promeni vreme
         </button>
       )}

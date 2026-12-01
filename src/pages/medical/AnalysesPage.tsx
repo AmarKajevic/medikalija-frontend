@@ -101,7 +101,7 @@ export default function AnalysesPage() {
         <div className="flex justify-end" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <ActionMenu
             trigger={({ toggle }) => (
-              <button type="button" onClick={toggle} aria-label={`Akcije za ${a.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5">
+              <button type="button" onClick={toggle} aria-label={`Akcije za ${a.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/30">
                 <LuEllipsis className="h-4 w-4" />
               </button>
             )}

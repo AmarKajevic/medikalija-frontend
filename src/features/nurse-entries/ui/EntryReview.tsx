@@ -204,7 +204,7 @@ export default function EntryReview({ patientId, filter }: Props) {
                   {!isPhysio(e) && e.volume ? (
                     <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">kom. = {formatQty(Math.round(toNumber(amountOf(e)) * e.volume * 100) / 100)} ml</span>
                   ) : null}
-                  <Button size="xs" variant="ghost" onClick={() => setRejecting([e._id])} aria-label={`Odbij ${e.name}`} disabled={accept.isPending}>
+                  <Button size="xs" variant="dangerSoft" onClick={() => setRejecting([e._id])} aria-label={`Odbij ${e.name}`} disabled={accept.isPending}>
                     Odbij
                   </Button>
                   <Button size="xs" variant="secondary" onClick={() => runAccept([e._id])} aria-label={`Prihvati ${e.name}`} disabled={accept.isPending}>
@@ -275,7 +275,7 @@ function RejectDialog({ open, count, loading, onClose, onConfirm }: { open: bool
               onClick={() => setReason(r)}
               aria-pressed={reason === r}
               className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                reason === r ? "border-brand-400 bg-brand-50 text-brand-700" : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                reason === r ? "border-brand-400 bg-brand-50 text-brand-700" : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
               }`}
             >
               {r}

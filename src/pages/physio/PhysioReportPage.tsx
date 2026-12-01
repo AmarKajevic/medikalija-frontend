@@ -182,7 +182,7 @@ export default function PhysioReportPage() {
             </>
           )}
           {editable && !isNew && (
-            <Button variant="ghost" size="sm" className="text-error-600 hover:bg-error-50" startIcon={<LuTrash2 className="h-4 w-4" />} onClick={() => setConfirm("delete")}>
+            <Button variant="dangerSoft" size="sm" startIcon={<LuTrash2 className="h-4 w-4" />} onClick={() => setConfirm("delete")}>
               Obriši nacrt
             </Button>
           )}

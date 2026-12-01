@@ -148,8 +148,8 @@ export function UserMenu() {
                 aria-pressed={preference === o.value}
                 className={`flex flex-col items-center gap-1 rounded-md py-1.5 text-[11px] font-medium transition ${
                   preference === o.value
-                    ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white"
-                    : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white"
+                    ? "bg-brand-600 text-white shadow-theme-xs"
+                    : "text-[#005A8C] hover:bg-[#0072B2]/15 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/25"
                 }`}
               >
                 {o.icon}

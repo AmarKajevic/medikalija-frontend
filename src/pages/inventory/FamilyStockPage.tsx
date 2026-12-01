@@ -135,7 +135,7 @@ function FamilyMedicinesList({ patientId, manager }: { patientId: string; manage
                   <Button variant="ghost" size="xs" aria-label="Ispravi količinu" onClick={() => open("edit", r)}>
                     <LuPencil className="h-3.5 w-3.5" />
                   </Button>
-                  <Button variant="ghost" size="xs" aria-label="Ukloni" onClick={() => open("remove", r)}>
+                  <Button variant="dangerSoft" size="xs" aria-label="Ukloni" onClick={() => open("remove", r)}>
                     <LuTrash2 className="h-3.5 w-3.5" />
                   </Button>
                 </>

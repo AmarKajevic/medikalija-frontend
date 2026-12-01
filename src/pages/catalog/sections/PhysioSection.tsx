@@ -190,7 +190,7 @@ function PriceRow({
             onClick={onRename}
             aria-label={`Izmeni ${label}`}
             title="Izmeni naziv i cenu"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/30"
           >
             <LuPencil className="h-4 w-4" />
           </button>
@@ -199,7 +199,7 @@ function PriceRow({
             onClick={onDelete}
             aria-label={`Obriši ${label}`}
             title="Obriši terapiju"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-500/10"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D55E00]/10 text-[#A34700] hover:bg-[#D55E00]/20 dark:bg-[#D55E00]/20 dark:text-[#FF9A5C]"
           >
             <LuTrash2 className="h-4 w-4" />
           </button>

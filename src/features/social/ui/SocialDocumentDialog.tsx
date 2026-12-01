@@ -188,7 +188,7 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
         footer={
           <>
             {doc && !readOnly && (
-              <Button variant="outline" size="sm" className="mr-auto text-error-600" startIcon={<LuTrash2 className="h-4 w-4" />} onClick={() => setConfirm("delete")}>
+              <Button variant="dangerSoft" size="sm" className="mr-auto" startIcon={<LuTrash2 className="h-4 w-4" />} onClick={() => setConfirm("delete")}>
                 Obriši nacrt
               </Button>
             )}

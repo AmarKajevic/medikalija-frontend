@@ -169,7 +169,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 rounded-lg px-3.5 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5"
+            className="h-9 rounded-lg px-3.5 text-sm font-semibold bg-[#0072B2]/10 text-[#005A8C] ring-1 ring-inset ring-[#0072B2]/45 hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:ring-[#56B4E9]/50"
           >
             Otkaži
           </button>
@@ -178,7 +178,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={loading}
             className={`h-9 rounded-lg px-3.5 text-sm font-medium text-white disabled:opacity-50 ${
-              variant === "danger" ? "bg-error-500 hover:bg-error-600" : "bg-brand-500 hover:bg-brand-600"
+              variant === "danger" ? "bg-[#C05500] hover:bg-[#A34700]" : "bg-brand-600 hover:bg-brand-700"
             }`}
           >
             {loading ? "U toku..." : confirmText}

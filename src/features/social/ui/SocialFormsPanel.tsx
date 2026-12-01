@@ -224,7 +224,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
                           </Button>
                         )}
                         {status.next === "profile" && canWrite && form.source === "data" && (
-                          <Link to={editLink(form)} className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5">
+                          <Link to={editLink(form)} className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold bg-[#0072B2]/10 text-[#005A8C] ring-1 ring-inset ring-[#0072B2]/45 hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:ring-[#56B4E9]/50">
                             <LuUserPen className="h-3.5 w-3.5" /> Dopuni karton
                           </Link>
                         )}
