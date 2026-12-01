@@ -25,6 +25,7 @@ export const pages = {
   CareLogPage: () => import("@pages/care/CareLogPage"),
   ReportsPage: () => import("@pages/reports/ReportsPage"),
   ReportPage: () => import("@pages/reports/ReportPage"),
+  PhysioReportPage: () => import("@pages/physio/PhysioReportPage"),
   SocialPage: () => import("@pages/social/SocialPage"),
   CatalogPage: () => import("@pages/catalog/CatalogPage"),
 };
