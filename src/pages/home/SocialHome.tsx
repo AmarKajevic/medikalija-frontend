@@ -201,7 +201,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                         <Link
                           to={socialLink(p._id, "profile")}
                           aria-label={`Karton: ${p.lastName} ${p.name}`}
-                          className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5"
+                          className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold bg-[#0072B2]/10 text-[#005A8C] ring-1 ring-inset ring-[#0072B2]/45 hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:ring-[#56B4E9]/50"
                         >
                           <LuIdCard className="h-3.5 w-3.5" /> Karton
                         </Link>

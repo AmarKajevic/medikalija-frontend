@@ -51,7 +51,7 @@ export default function EventTitlesSection() {
                 type="button"
                 onClick={toggle}
                 aria-label={`Akcije za ${t.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/30"
               >
                 <LuEllipsis className="h-4 w-4" />
               </button>
@@ -181,7 +181,7 @@ function TitleDialog({ open, title, onClose }: { open: boolean; title: EventTitl
               <label
                 key={c.value ?? "none"}
                 className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition ${
-                  calendar === c.value ? "border-brand-500 bg-brand-50 text-gray-900 dark:bg-brand-500/10 dark:text-white" : "border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                  calendar === c.value ? "border-brand-500 bg-brand-50 text-gray-900 dark:bg-brand-500/10 dark:text-white" : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
                 }`}
               >
                 <input type="radio" name={`${formId}-color`} className="sr-only" checked={calendar === c.value} onChange={() => setCalendar(c.value)} />

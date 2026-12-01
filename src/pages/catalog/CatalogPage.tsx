@@ -86,7 +86,7 @@ function SectionLink({ section: s, compact = false }: { section: CatalogSection;
               ? "border-brand-400 bg-brand-50 dark:border-brand-500/60 dark:bg-brand-500/10"
               : "bg-brand-50 dark:bg-brand-500/10"
             : compact
-              ? "border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/[0.03]"
+              ? "border-[#0072B2]/35 bg-[#0072B2]/5 hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:bg-[#0072B2]/10"
               : "hover:bg-gray-50 dark:hover:bg-white/[0.03]"
         }`
       }

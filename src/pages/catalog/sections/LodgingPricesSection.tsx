@@ -68,7 +68,7 @@ export default function LodgingPricesSection() {
                 type="button"
                 onClick={toggle}
                 aria-label={`Akcije za ${p.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/30"
               >
                 <LuEllipsis className="h-4 w-4" />
               </button>
@@ -339,17 +339,17 @@ function LodgingNotesSection({ kind }: { kind: "note" | "title" }) {
                     <Button size="xs" startIcon={<LuCheck className="h-3.5 w-3.5" />} loading={save.isPending} onClick={saveEdit}>
                       Sačuvaj
                     </Button>
-                    <button type="button" onClick={() => setEditing(null)} aria-label="Otkaži izmenu" className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5">
+                    <button type="button" onClick={() => setEditing(null)} aria-label="Otkaži izmenu" className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/30">
                       <LuX className="h-4 w-4" />
                     </button>
                   </>
                 ) : (
                   <>
                     <span className="min-w-0 flex-1 text-sm text-gray-800 dark:text-white/90">{n.text}</span>
-                    <button type="button" onClick={() => setEditing({ id: n._id, text: n.text })} aria-label={`Izmeni ${copy.noun} ${n.text}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/5">
+                    <button type="button" onClick={() => setEditing({ id: n._id, text: n.text })} aria-label={`Izmeni ${copy.noun} ${n.text}`} className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 dark:bg-[#0072B2]/20 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/30">
                       <LuPencil className="h-4 w-4" />
                     </button>
-                    <button type="button" onClick={() => setDeleting(n)} aria-label={`Obriši ${copy.noun} ${n.text}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-500/10">
+                    <button type="button" onClick={() => setDeleting(n)} aria-label={`Obriši ${copy.noun} ${n.text}`} className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D55E00]/10 text-[#A34700] hover:bg-[#D55E00]/20 dark:bg-[#D55E00]/20 dark:text-[#FF9A5C]">
                       <LuTrash2 className="h-4 w-4" />
                     </button>
                   </>

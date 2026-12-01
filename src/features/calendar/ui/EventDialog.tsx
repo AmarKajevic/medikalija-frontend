@@ -179,7 +179,7 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
         footer={
           <>
             {editing && occ && (
-              <Button variant="ghost" size="sm" className="mr-auto text-error-600 hover:bg-error-50 dark:text-error-400" startIcon={<LuTrash2 className="h-4 w-4" />} loading={remove.isPending} onClick={onDelete}>
+              <Button variant="dangerSoft" size="sm" className="mr-auto" startIcon={<LuTrash2 className="h-4 w-4" />} loading={remove.isPending} onClick={onDelete}>
                 Obriši
               </Button>
             )}
@@ -231,7 +231,7 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
                     onClick={() => setDuration(m)}
                     aria-pressed={duration === m}
                     className={`rounded-full border px-2.5 py-0.5 text-xs transition ${
-                      duration === m ? "border-brand-400 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                      duration === m ? "border-brand-400 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
                     }`}
                   >
                     {durationLabel(m)}
@@ -276,7 +276,7 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
                           aria-pressed={on}
                           aria-label={WEEKDAY_NAMES[i]}
                           onClick={() => setRepeat({ byWeekday: on ? d.repeat.byWeekday.filter((x) => x !== i) : [...d.repeat.byWeekday, i].sort() })}
-                          className={`h-9 w-11 rounded-lg text-xs font-medium transition ${on ? "bg-brand-600 text-white" : "bg-white text-gray-600 ring-1 ring-inset ring-gray-200 hover:bg-gray-100 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700"}`}
+                          className={`h-9 w-11 rounded-lg text-xs font-medium transition ${on ? "bg-brand-600 text-white" : "bg-[#0072B2]/5 text-[#005A8C] ring-1 ring-inset ring-[#0072B2]/35 hover:bg-[#0072B2]/15 dark:text-[#8CCBF2]"}`}
                         >
                           {label}
                         </button>
@@ -344,7 +344,7 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
                 <label
                   key={c.value}
                   className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition ${
-                    d.calendar === c.value ? "border-brand-500 bg-brand-50 text-gray-900 dark:bg-brand-500/10 dark:text-white" : "border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                    d.calendar === c.value ? "border-brand-500 bg-brand-50 text-gray-900 dark:bg-brand-500/10 dark:text-white" : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
                   }`}
                 >
                   <input type="radio" name="event-color" className="sr-only" checked={d.calendar === c.value} onChange={() => set({ calendar: c.value })} />

@@ -49,7 +49,7 @@ export default function AddItemPanel({ specId, patientId, preset }: { specId: st
               className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition focus:outline-hidden focus-visible:ring-3 focus-visible:ring-brand-500/30 ${
                 active
                   ? "border-brand-400 bg-brand-50 ring-1 ring-brand-400 dark:border-brand-500/60 dark:bg-brand-500/10 dark:ring-brand-500/60"
-                  : "border-gray-200 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/[0.03]"
+                  : "border-[#0072B2]/35 bg-[#0072B2]/5 hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:bg-[#0072B2]/10"
               }`}
             >
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-base ${active ? "bg-brand-500 text-white" : k.tone}`}>{k.icon}</span>

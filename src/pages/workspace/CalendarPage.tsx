@@ -293,7 +293,7 @@ export default function CalendarPage() {
               onClick={() => changeView(key)}
               title={`${label} (${shortcut.toUpperCase()})`}
               className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:px-3 sm:text-sm ${
-                view === key ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white" : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                view === key ? "bg-brand-600 text-white shadow-theme-xs" : "text-[#005A8C] hover:bg-[#0072B2]/15 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/25"
               }`}
             >
               {label}

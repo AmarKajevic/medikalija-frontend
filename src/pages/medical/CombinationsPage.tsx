@@ -172,7 +172,7 @@ export default function CombinationsPage() {
                     <Button variant="ghost" size="xs" startIcon={<LuPlus className="h-3.5 w-3.5" />} onClick={() => setDialog({ type: "create", group: g.name })}>
                       Dodaj
                     </Button>
-                    <Button variant="ghost" size="xs" aria-label={`Obriši grupu ${g.name}`} onClick={() => setDialog({ type: "deleteGroup", id: g._id, name: g.name })}>
+                    <Button variant="dangerSoft" size="xs" aria-label={`Obriši grupu ${g.name}`} onClick={() => setDialog({ type: "deleteGroup", id: g._id, name: g.name })}>
                       <LuTrash2 className="h-3.5 w-3.5" />
                     </Button>
                   </>

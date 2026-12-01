@@ -208,7 +208,7 @@ export default function ActivityPage() {
               className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
                 person === p.id
                   ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                  : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
               }`}
             >
               <span className="font-medium">{p.name}</span>

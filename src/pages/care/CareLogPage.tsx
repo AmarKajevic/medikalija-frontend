@@ -244,7 +244,7 @@ export default function CareLogPage() {
                 aria-pressed={range === key}
                 onClick={() => setParam({ range: key })}
                 className={`rounded-full border px-3 py-1 text-sm transition ${
-                  range === key ? "border-brand-400 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                  range === key ? "border-brand-400 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "border-[#0072B2]/35 bg-[#0072B2]/5 text-[#005A8C] hover:bg-[#0072B2]/15 dark:border-[#56B4E9]/40 dark:text-[#8CCBF2]"
                 }`}
               >
                 {label}
@@ -277,7 +277,7 @@ export default function CareLogPage() {
                     aria-pressed={type === value}
                     onClick={() => setParam({ type: value })}
                     className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium transition ${
-                      type === value ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-800 dark:text-white" : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                      type === value ? "bg-brand-600 text-white shadow-theme-xs" : "text-[#005A8C] hover:bg-[#0072B2]/15 dark:text-[#8CCBF2] dark:hover:bg-[#0072B2]/25"
                     }`}
                   >
                     {label}
