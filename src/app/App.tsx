@@ -38,6 +38,7 @@ const ReportPage = lazy(pages.ReportPage);
 const PhysioReportPage = lazy(pages.PhysioReportPage);
 const SocialPage = lazy(pages.SocialPage);
 const CatalogPage = lazy(pages.CatalogPage);
+const SharedSpecificationPage = lazy(pages.SharedSpecificationPage);
 
 const managers = (el: React.ReactNode) => <RequireRole roles={MANAGER_ROLES}>{el}</RequireRole>;
 const staff = (el: React.ReactNode) => <RequireRole roles={STAFF_ROLES}>{el}</RequireRole>;
@@ -92,6 +93,15 @@ export default function App() {
         <Route path="/invite/:token" element={<AcceptLinkPage />} />
         <Route path="/reset-password/:token" element={<AcceptLinkPage />} />
         <Route path={paths.forgotPassword} element={<ForgotPasswordPage />} />
+        {/* Javni pregled specifikacije (QR kod / link iz mejla), bez prijave */}
+        <Route
+          path="/s/:token"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <SharedSpecificationPage />
+            </Suspense>
+          }
+        />
 
         <Route
           element={

@@ -30,6 +30,12 @@ const lodging = vi.hoisted(() => ({
   notes: [] as Array<{ _id: string; text: string }>,
 }));
 vi.mock("@features/lodging/model", () => ({ useLodgingPrices: () => ({ data: lodging.prices }), useLodgingNotes: () => ({ data: lodging.notes }) }));
+const share = vi.hoisted(() => ({ create: vi.fn() }));
+vi.mock("@features/specification/lib/share", () => ({ createShareLink: share.create, useRecipients: () => ({ data: undefined, isLoading: true }) }));
+vi.mock("@entities/spec-template/specTemplate", async (orig) => {
+  const mod = await orig<typeof import("@entities/spec-template/specTemplate")>();
+  return { ...mod, useSpecTemplate: () => ({ template: mod.DEFAULT_SPEC_TEMPLATE }) };
+});
 const pdf = vi.hoisted(() => ({ generate: vi.fn() }));
 vi.mock("@features/specification/lib/generateSpecificationPDF", () => ({ generateSpecificationPDF: pdf.generate }));
 vi.mock("./AddItemPanel", () => ({ default: ({ preset }: { preset?: { kind: string; label?: string } | null }) => <p>forma za dodavanje{preset ? `: ${preset.kind} ${preset.label}` : ""}</p> }));
@@ -54,6 +60,8 @@ beforeEach(() => {
   pending.entries = [];
   pdf.generate.mockReset();
   pdf.generate.mockResolvedValue("blob:specifikacija");
+  share.create.mockReset();
+  share.create.mockResolvedValue({ id: "sh1", url: "https://dom.test/s/tajni-link", expiresAt: "2027-01-01" });
 });
 
 describe("SpecificationWorkspace", () => {
@@ -254,5 +262,22 @@ describe("SpecificationWorkspace", () => {
     expect(within(box).getByLabelText("Niži")).toHaveValue("");
     expect(within(box).getByLabelText("Srednji")).toBeInTheDocument();
     expect(screen.getByText(/Kurs evra nije unet/)).toBeInTheDocument();
+  });
+
+  it("QR kod: PDF dobija link za pregled; bez linka (greška) PDF ide bez QR koda", async () => {
+    const { user } = renderWithProviders(<SpecificationWorkspace specification={spec} patientId="p1" patientName="Petar" />);
+    await user.click(screen.getByRole("button", { name: "Skini PDF" }));
+    expect(share.create).toHaveBeenCalledWith("s1", expect.objectContaining({ patientName: "Petar" }));
+    expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: "https://dom.test/s/tajni-link" }));
+
+    share.create.mockRejectedValueOnce(new Error("mreža"));
+    await user.click(screen.getByRole("button", { name: "Skini PDF" }));
+    expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: undefined }));
+  });
+
+  it("uprava vidi dugme Pošalji mejlom", async () => {
+    const { user } = renderWithProviders(<SpecificationWorkspace specification={spec} patientId="p1" patientName="Petar" />);
+    await user.click(screen.getByRole("button", { name: "Pošalji mejlom" }));
+    expect(screen.getByRole("dialog", { name: "Pošalji specifikaciju mejlom" })).toBeInTheDocument();
   });
 });

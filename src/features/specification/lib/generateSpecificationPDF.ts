@@ -1,167 +1,53 @@
 // features/specification/lib/generateSpecificationPDF.ts
+//
+// PDF specifikacije po šablonu iz Podešavanja: delovi idu redom koji je administrator izabrao,
+// isključeni se ne štampaju; boja naglaska, veličina slova i tekstovi su iz šablona.
+// Logo je isključivo iz podataka ustanove (Podešavanja → Ustanova).
 import pdfMake from "pdfmake/build/pdfmake";
 import vfsFonts from "pdfmake/build/vfs_fonts";
+import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { loadImageAsBase64 } from "@shared/lib/loadImageAsBase64";
-import logoUrl from "../../../../public/images/logo/logo-medikalija.webp"
-import type { TDocumentDefinitions } from "pdfmake/interfaces";
-import { formatDay } from "@shared/lib/calendarDay";
 import { getScript } from "@shared/lib/script";
+import { formatDay } from "@shared/lib/calendarDay";
 import { inScript } from "@shared/lib/pdfScript";
+import { DEFAULT_FACILITY, facilityContactLine } from "@entities/facility/facility";
+import { DEFAULT_SPEC_TEMPLATE, fillTitle, type SectionKey } from "@entities/spec-template/specTemplate";
+import { groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
+
+export type { SpecDocument } from "./specDocument";
 
 // Iznosi kao u aplikaciji: 5.860,00 (sr-Latn-RS)
 const money = new Intl.NumberFormat("sr-Latn-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qtyFmt = new Intl.NumberFormat("sr-Latn-RS", { maximumFractionDigits: 2 });
-import { DEFAULT_FACILITY, type Facility, facilityContactLine } from "@entities/facility/facility";
 
 (pdfMake as unknown as { vfs: unknown }).vfs = vfsFonts;
 
-interface GeneratePDFParams {
-  patientName: string;
-  startDate: string;
-  endDate: string;
-  items: Array<{
-    formattedName: string;
-    /** Cene analiza "420+750+190" — štampaju se sitnije od naziva */
-    priceList?: string;
-    /** Vanredna fizikalna terapija: štampa se u posebnoj tabeli iznad specifikacije troškova */
-    physio?: boolean;
-    amount: number;
-    /** Količina kako se štampa (npr. "300 ml"); bez nje broj komada */
-    amountText?: string;
-    price: number;
-  }>;
-  debtEUR: number;
-  debtRSD: number;
-  lodgingEUR: number;
-  lodgingRSD: number;
-  earlyLodgingEUR?: number;
-  earlyLodgingRSD?: number;
-  specEUR: number;
-  specTotalRSD: number;
-  totalRSD: number;
-  totalEUR: number;
-  nextPeriodLabel: string;
-  /** Dug i smeštaj su opcioni: ono što nije uključeno se ne štampa */
-  includeDebt?: boolean;
-  includeLodging?: boolean;
-  includeEarlyLodging?: boolean;
-  /** Nazivi izabranih cena smeštaja (npr. "30 dana") */
-  lodgingOption?: string;
-  earlyLodgingOption?: string;
-  /** Napomena uz vanstandardni smeštaj (u istom redu) */
-  earlyLodgingNote?: string;
-  /** Naziv vanstandardnog smeštaja: štampa se tačno ovako (umesto "Smeštaj za period …" i napomene) */
-  earlyLodgingTitle?: string;
-  /** Datumi vanstandardnog perioda, npr. "01.10.2026. — 05.10.2026." */
-  earlyPeriodLabel?: string;
-  /** Ustanova iz Podešavanja: logo, naziv i kontakt u zaglavlju */
-  facility?: Facility;
-  /** Napomena uprave — štampa se ispod tabela */
-  note?: string;
-  /** "print" otvara dijalog za štampu, "preview" vraća adresu PDF-a za pregled u aplikaciji */
-  mode?: "download" | "print" | "preview";
+export interface GeneratePDFParams extends SpecDocument {
+  /** Link za pregled na mreži: crta se kao QR kod (deo "QR kod" u šablonu) */
+  shareUrl?: string;
+  /**
+   * "download" preuzima, "print" otvara štampu, "preview" vraća adresu PDF-a (blob:) za pregled,
+   * "base64" vraća sadržaj PDF-a (za slanje mejlom)
+   */
+  mode?: "download" | "print" | "preview" | "base64";
 }
 
-export const generateSpecificationPDF = async (params: GeneratePDFParams): Promise<string | undefined> => {
-  const {
-    patientName,
-    startDate,
-    endDate,
-    items,
-    debtEUR,
-    debtRSD,
-    lodgingEUR,
-    lodgingRSD,
-    earlyLodgingEUR = 0,
-    earlyLodgingRSD = 0,
-    specEUR,
-    specTotalRSD,
-    totalRSD,
-    totalEUR,
-    nextPeriodLabel,
-    mode = "download",
-    facility = DEFAULT_FACILITY,
-    includeDebt = debtEUR > 0,
-    includeLodging = lodgingEUR > 0,
-    includeEarlyLodging = earlyLodgingEUR > 0,
-    earlyLodgingNote = "",
-    earlyLodgingTitle = "",
-    earlyPeriodLabel = "",
-    note = "",
-  } = params;
+export const specFileName = (patientName: string, startDate: string, endDate: string) =>
+  `specifikacija-${patientName}-${`${formatDay(startDate)} – ${formatDay(endDate)}`.replace(/[^a-z0-9]/gi, "_")}.pdf`;
 
-  const formatDate = (dateStr: string) => formatDay(dateStr);
-  const periodText = `${formatDate(startDate)} – ${formatDate(endDate)}`;
-  const noteText = note.trim();
-
-  // Vanredna fizikalna terapija je deo ukupnog iznosa specifikacije, ali se štampa odvojeno:
-  // svoja tabela iznad specifikacije troškova i svoj red u konačnom obračunu (EUR po istom, nižem kursu)
-  const physioItems = items.filter((i) => i.physio);
-  const costItems = items.filter((i) => !i.physio);
-  const physioRSD = physioItems.reduce((s, i) => s + (Number(i.price) || 0), 0);
-  const costsRSD = specTotalRSD - physioRSD;
-  const eurPerRSD = specTotalRSD > 0 ? specEUR / specTotalRSD : 0;
-  const physioEUR = physioRSD * eurPerRSD;
-  const costsEUR = specEUR - physioEUR;
-
-  // Logo ustanove; ugrađeni logo samo za postojeću instalaciju koja nije postavila svoj.
-  // Sve ide kroz canvas → PNG jer pdfmake ne podržava WebP.
-  const logoSource = facility.logo || (facility.name === DEFAULT_FACILITY.name ? logoUrl : "");
-  let logoBase64 = "";
-  if (logoSource) {
-    try {
-      logoBase64 = await loadImageAsBase64(logoSource);
-    } catch {
-      console.warn("Logo nije učitan");
-    }
-  }
-  const contactLine = facilityContactLine(facility);
-
-  // Red sa iznosom u RSD i EUR
-  const moneyRow = (label: string, rsd: number, eur: number, bold = false) => [
-    { text: label, bold },
-    { text: money.format(rsd), bold, alignment: "center" },
-    { text: money.format(eur), bold, alignment: "center" },
-  ];
-  // Zaglavlje "RSD ili EUR" u jednoj ćeliji (bez linije između): porodica plaća u jednoj ili drugoj valuti.
-  // "ili" je na granici kolona, a RSD i EUR centrirani tačno iznad svojih (centriranih) iznosa.
-  const moneyHeader = [
-    { text: "" },
-    {
-      colSpan: 2,
-      columns: [
-        { width: "*", text: "RSD", bold: true, alignment: "center" },
-        { width: "auto", text: "ili", color: "#666" },
-        { width: "*", text: "EUR", bold: true, alignment: "center" },
-      ],
-    },
-    {},
-  ];
-
-  // Vanstandardni smeštaj: izabran naziv ide tačno kako je napisan; inače period i napomena
-  const earlyTitle = earlyLodgingTitle.trim();
-  const earlyLabel = earlyTitle || `Smeštaj za period${earlyPeriodLabel ? ` ${earlyPeriodLabel}` : ""}${earlyLodgingNote ? ` – ${earlyLodgingNote}` : ""}`;
-
-  // Prva tabela: dug, smeštaj i vanstandardni period smeštaja — samo uključeni, sa periodom
-  const extraRows = [
-    ...(includeDebt ? [moneyRow("Dug iz prethodnog perioda", debtRSD, debtEUR)] : []),
-    ...(includeLodging ? [moneyRow(`Smeštaj za period ${nextPeriodLabel}`, lodgingRSD, lodgingEUR)] : []),
-    ...(includeEarlyLodging ? [moneyRow(earlyLabel, earlyLodgingRSD, earlyLodgingEUR)] : []),
-  ];
-  // Konačan obračun: kratki nazivi ("Smeštaj"), smeštaj ide prvi
-  const finalLodgingRows = [
-    ...(includeLodging ? [moneyRow("Smeštaj", lodgingRSD, lodgingEUR)] : []),
-    ...(includeEarlyLodging ? [moneyRow(earlyTitle || "Vanstandardni smeštaj", earlyLodgingRSD, earlyLodgingEUR)] : []),
-  ];
-  const finalDebtRows = includeDebt ? [moneyRow("Dug iz prethodnog perioda", debtRSD, debtEUR)] : [];
-  const extraRSD = (includeDebt ? debtRSD : 0) + (includeLodging ? lodgingRSD : 0) + (includeEarlyLodging ? earlyLodgingRSD : 0);
-  const extraEUR = (includeDebt ? debtEUR : 0) + (includeLodging ? lodgingEUR : 0) + (includeEarlyLodging ? earlyLodgingEUR : 0);
-
-  // ✅ ZAJEDNIČKE ŠIRINE KOLONA za sve tri tabele
-  // Prva kolona fleksibilna, druga fiksna 70, treća fiksna 70 (možeš prilagoditi)
+/** Definicija PDF dokumenta (bez učitavanja slika) — odvojeno radi testova i pregleda */
+export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""): TDocumentDefinitions {
+  const t = params.template ?? DEFAULT_SPEC_TEMPLATE;
+  const facility = { ...DEFAULT_FACILITY, ...params.facility };
+  const m = specModel(params);
+  const accent = t.accentColor;
+  const fs = t.fontSize;
+  const vars = { period: m.period, nextPeriod: params.nextPeriodLabel, patient: params.patientName };
+  const titleOf = (key: SectionKey) => fillTitle(t.sections.find((s) => s.key === key)?.title ?? "", vars).trim();
+  const LINE_GAP = fs + 3; // visina jednog reda teksta
   const colWidths = ["*", 70, 70];
 
-  // Zbijeni redovi tabela: manje vazduha iznad i ispod teksta u ćeliji
+  // Zbijeni redovi tabela, tanke sive linije
   const tableLayout = (hLineWidth: (i: number) => number = () => 0.5) => ({
     hLineWidth,
     vLineWidth: () => 0.5,
@@ -170,135 +56,204 @@ export const generateSpecificationPDF = async (params: GeneratePDFParams): Promi
     paddingTop: () => 1,
     paddingBottom: () => 1,
   });
-  const LINE_GAP = 14; // visina jednog reda teksta
+  // Zaglavlje tabele u boji naglaska (svetla pozadina)
+  const head = (text: string, alignment = "left") => ({ text, bold: true, alignment, color: accent, fillColor: accent, fillOpacity: 0.08 });
+  const sectionTitle = (text: string, margin: number[] = [0, 0, 0, LINE_GAP]) => ({ text, bold: true, color: accent, margin });
 
-  // Tabela stavki (naziv, količina, RSD) sa redom "Ukupno"
-  const itemsTable = (list: typeof items, total: number) => ({
-    table: {
-      widths: colWidths,
-      body: [
-        [
-          { text: "NAZIV", bold: true },
-          { text: "KOLIČINA", bold: true, alignment: "center" },
-          { text: "RSD", bold: true, alignment: "center" },
-        ],
-        ...list.map((item) => [
-          // Cene analiza (cifre) su sitnije, da ne izgledaju veće od slova naziva
-          item.priceList
-            ? { text: [{ text: item.formattedName }, { text: ` = ${item.priceList}`, fontSize: 9 }] }
-            : { text: item.formattedName },
-          { text: item.amountText ?? qtyFmt.format(item.amount), alignment: "center" },
-          { text: money.format(item.price), alignment: "center" },
-        ]),
-        [
-          { text: "" },
-          { text: "Ukupno", bold: true, alignment: "center" },
-          { text: money.format(total), bold: true, alignment: "center" },
-        ],
+  const moneyRow = (r: MoneyRow) => [
+    { text: r.label, bold: !!r.bold },
+    { text: money.format(r.rsd), bold: !!r.bold, alignment: "center" },
+    { text: money.format(r.eur), bold: !!r.bold, alignment: "center" },
+  ];
+  // "RSD ili EUR" u jednoj ćeliji: porodica plaća u jednoj ili drugoj valuti
+  const moneyHeader = [
+    { text: "", fillColor: accent, fillOpacity: 0.08 },
+    {
+      colSpan: 2,
+      fillColor: accent,
+      fillOpacity: 0.08,
+      columns: [
+        { width: "*", text: "RSD", bold: true, alignment: "center", color: accent },
+        { width: "auto", text: "ili", color: "#666" },
+        { width: "*", text: "EUR", bold: true, alignment: "center", color: accent },
       ],
     },
-    layout: tableLayout(),
-    margin: [0, 0, 0, 15],
-  });
-  const physioRows = physioItems.length > 0 ? [moneyRow("Vanredna fizikalna terapija", physioRSD, physioEUR)] : [];
+    {},
+  ];
 
-  // pdfmake tipovi zahtevaju literalne tipove (npr. alignment: "right") za svaku ćeliju;
-  // struktura je proverena ručno, pa se tip dodeljuje jednom na kraju.
-  const docDefinition = {
-    pageSize: "A4",
-    pageMargins: [40, 50, 40, 50],
-    content: [
-      // Logo i podaci ustanove levo
+  const itemRow = (item: SpecDocItem) => [
+    // Cene analiza (cifre) su sitnije, da ne izgledaju veće od slova naziva
+    item.priceList ? { text: [{ text: item.formattedName }, { text: ` = ${item.priceList}`, fontSize: fs - 2 }] } : { text: item.formattedName },
+    { text: item.amountText ?? qtyFmt.format(item.amount), alignment: "center" },
+    { text: money.format(item.price), alignment: "center" },
+  ];
+  const itemsTable = (list: SpecDocItem[], total: number, grouped: boolean) => {
+    const body: unknown[] = [[head("NAZIV"), head("KOLIČINA", "center"), head("RSD", "center")]];
+    if (grouped) {
+      for (const g of groupItems(list)) {
+        body.push([{ text: g.group, colSpan: 3, bold: true, fontSize: fs - 1, color: "#444", fillColor: "#f4f4f5" }, {}, {}]);
+        body.push(...g.items.map(itemRow));
+      }
+    } else body.push(...list.map(itemRow));
+    body.push([{ text: "" }, { text: "Ukupno", bold: true, alignment: "center" }, { text: money.format(total), bold: true, alignment: "center" }]);
+    return { table: { widths: colWidths, headerRows: 1, body }, layout: tableLayout(), margin: [0, 0, 0, 15] };
+  };
+
+  const contactLine = facilityContactLine(facility);
+  const align = t.headerAlign;
+
+  const sections: Record<SectionKey, () => unknown[]> = {
+    header: () => [
       {
         stack: [
-          logoBase64
-            ? { image: logoBase64, fit: [170, 60], alignment: "left", margin: [0, 0, 0, 4] }
-            : { text: facility.name, style: "facilityName" },
-          logoBase64 ? { text: facility.name, bold: true, fontSize: 9 } : { text: facility.subtitle, fontSize: 9, color: "#555" },
-          contactLine ? { text: contactLine, fontSize: 8, color: "#666", margin: [0, 2, 0, 0] } : { text: "" },
+          logoBase64 ? { image: logoBase64, fit: [170, 60], alignment: align, margin: [0, 0, 0, 4] } : { text: facility.name, style: "facilityName", alignment: align },
+          logoBase64 ? { text: facility.name, bold: true, fontSize: fs - 2, alignment: align } : { text: facility.subtitle, fontSize: fs - 2, color: "#555", alignment: align },
+          contactLine ? { text: contactLine, fontSize: fs - 3, color: "#666", margin: [0, 2, 0, 0], alignment: align } : { text: "" },
         ],
-        margin: [0, 0, 0, 8],
+        margin: [0, 0, 0, 4],
       },
-      // Ime i prezime pacijenta na sredini
-      { text: patientName, style: "patientName", alignment: "center", margin: [0, 0, 0, 12] },
-      // Period (centriran)
-      
-
-      // Tabela 1 – dug i/ili smeštaj (samo ono što je uključeno)
-      ...(extraRows.length > 0
-        ? [
-            // Bez naslova: redovi tabele ("Smeštaj za period ...", "Dug iz prethodnog perioda") govore sami
-            {
-              table: {
-                widths: colWidths,
-                body: [
-                  moneyHeader,
-                  ...extraRows,
-                  ...(extraRows.length > 1 ? [moneyRow("UKUPNO", extraRSD, extraEUR, true)] : []),
-                ],
-              },
-              layout: tableLayout(),
-              margin: [0, 10, 0, 15],
-            },
-          ]
-        : []),
-
-      // Tabela 2a – Vanredna fizikalna terapija (samo ako postoji), isti period kao specifikacija troškova
-      ...(physioItems.length > 0
-        ? [
-            { text: `Vanredna fizikalna terapija za period: ${periodText}`, bold: true, alignment: "left", margin: [0, 0, 0, LINE_GAP] },
-            itemsTable(physioItems, physioRSD),
-          ]
-        : []),
-
-      // Tabela 2 – Specifikacija
-      // Posle naslova razmak visine jednog reda, pa tabela
-      { text: `Specifikacija troškova za period: ${periodText}`, bold: true, alignment: "left", margin: [0, 0, 0, LINE_GAP] },
-      itemsTable(costItems, costsRSD),
-
-      // Tabela 3 – Konačan obračun
-      { text: "Konačan obračun", style: "subheader", margin: [0, 10, 0, 5] },
-      {
-        table: {
-          widths: colWidths,
-          body: [
-            moneyHeader,
-            // Redosled: smeštaj, fizikalna terapija, specifikacija troškova, pa dug
-            ...finalLodgingRows,
-            ...physioRows,
-            moneyRow("Specifikacija troškova", costsRSD, costsEUR),
-            ...finalDebtRows,
-            moneyRow("Račun za naplatu (ukupno)", totalRSD, totalEUR, true),
-          ],
-        },
-        layout: tableLayout((i: number) => (i === 0 || i === 2 + finalLodgingRows.length + physioRows.length + finalDebtRows.length ? 0.5 : 0.2)),
-        margin: [0, 0, 0, 15],
-      },
-
-      // Napomena ispod svih tabela (levo)
-      ...(noteText
-        ? [
-            { text: "Napomena:", bold: true, margin: [0, 5, 0, 3] },
-            { text: noteText, fontSize: 10, alignment: "left" },
-          ]
-        : []),
+      // Linija u boji naglaska ispod zaglavlja
+      { canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1, lineColor: accent }], margin: [0, 0, 0, 8] },
     ],
-    footer: facility.bankAccount
-      ? { text: `Uplata na račun: ${facility.bankAccount} · ${facility.name}`, fontSize: 8, color: "#666", alignment: "center", margin: [40, 20, 40, 0] }
-      : undefined,
-    defaultStyle: { fontSize: 11 },
-    styles: {
-      facilityName: { fontSize: 13, bold: true },
-      patientName: { fontSize: 14, bold: true },
-      subheader: { fontSize: 12, bold: true },
+    patient: () => {
+      const title = titleOf("patient");
+      return [
+        ...(title ? [{ text: title, bold: true, fontSize: fs + 2, color: accent, alignment: "center", margin: [0, 0, 0, 2] }] : []),
+        { text: params.patientName, style: "patientName", alignment: "center", margin: [0, 0, 0, 12] },
+      ];
     },
-  } as unknown as TDocumentDefinitions;
+    lodging: () => {
+      if (!m.extraRows.length) return [];
+      const title = titleOf("lodging");
+      return [
+        ...(title ? [sectionTitle(title, [0, 4, 0, 4])] : []),
+        { table: { widths: colWidths, body: [moneyHeader, ...m.extraRows.map(moneyRow)] }, layout: tableLayout(), margin: [0, title ? 0 : 10, 0, 15] },
+      ];
+    },
+    physio: () => {
+      if (!m.physioItems.length) return [];
+      const title = titleOf("physio");
+      return [...(title ? [sectionTitle(title)] : []), itemsTable(m.physioItems, m.physioRSD, false)];
+    },
+    items: () => {
+      const title = titleOf("items");
+      return [...(title ? [sectionTitle(title)] : []), itemsTable(m.costItems, m.costsRSD, t.groupItems)];
+    },
+    totals: () => {
+      const title = titleOf("totals");
+      const totalAt = 1 + m.finalRows.length;
+      return [
+        ...(title ? [{ text: title, style: "subheader", color: accent, margin: [0, 10, 0, 5] }] : []),
+        {
+          table: { widths: colWidths, body: [moneyHeader, ...m.finalRows.map(moneyRow), moneyRow(m.grandTotal)] },
+          layout: tableLayout((i: number) => (i === 0 || i === 1 || i === totalAt || i === totalAt + 1 ? 0.5 : 0.2)),
+          margin: [0, 0, 0, 15],
+        },
+      ];
+    },
+    note: () => {
+      const text = (params.note ?? "").trim();
+      if (!text) return [];
+      const title = titleOf("note");
+      return [...(title ? [{ text: title, bold: true, margin: [0, 5, 0, 3] }] : []), { text, fontSize: fs - 1, alignment: "left", margin: [0, 0, 0, 10] }];
+    },
+    payment: () => {
+      const lines = [
+        facility.bankAccount ? { text: [{ text: "Tekući račun: ", color: "#555" }, { text: facility.bankAccount, bold: true }, { text: ` · ${facility.name}`, color: "#555" }] } : null,
+        t.texts.paymentInstructions ? { text: t.texts.paymentInstructions, margin: [0, 2, 0, 0] } : null,
+        t.texts.legalNote ? { text: t.texts.legalNote, italics: true, color: "#555", margin: [0, 2, 0, 0] } : null,
+      ].filter(Boolean);
+      if (!lines.length) return [];
+      const title = titleOf("payment");
+      return [{ stack: [...(title ? [{ text: title, bold: true, color: accent, margin: [0, 0, 0, 3] }] : []), ...lines], fontSize: fs - 1, margin: [0, 4, 0, 12] }];
+    },
+    qr: () => {
+      if (!params.shareUrl) return [];
+      const title = titleOf("qr");
+      return [
+        {
+          unbreakable: true,
+          columns: [
+            { qr: params.shareUrl, fit: 84, eccLevel: "M", foreground: "#000000", width: 92 },
+            {
+              width: "*",
+              stack: [
+                ...(title ? [{ text: title, bold: true, color: accent }] : []),
+                ...(t.texts.qrCaption ? [{ text: t.texts.qrCaption, fontSize: fs - 2, margin: [0, 2, 0, 0] }] : []),
+                { text: params.shareUrl, fontSize: fs - 4, color: "#666", margin: [0, 4, 0, 0], link: params.shareUrl },
+              ],
+              margin: [8, 6, 0, 0],
+            },
+          ],
+          columnGap: 4,
+          margin: [0, 4, 0, 12],
+        },
+      ];
+    },
+    signatures: () => {
+      const sig = (label: string, name = "") => ({
+        width: "*",
+        stack: [
+          { canvas: [{ type: "line", x1: 0, y1: 0, x2: 180, y2: 0, lineWidth: 0.5, lineColor: "#555" }], margin: [0, 28, 0, 2] },
+          { text: label, fontSize: fs - 2, color: "#555" },
+          ...(name ? [{ text: name, fontSize: fs - 2 }] : []),
+        ],
+      });
+      const left = t.texts.signatureLeft;
+      const right = t.texts.signatureRight;
+      if (!left && !right) return [];
+      return [{ unbreakable: true, columns: [left ? sig(left) : { width: "*", text: "" }, right ? sig(right, t.texts.responsiblePerson) : { width: "*", text: "" }], columnGap: 40, margin: [0, 10, 0, 10] }];
+    },
+  };
 
-  const pdf = pdfMake.createPdf(inScript(docDefinition, getScript()));
-  if (mode === "preview") return URL.createObjectURL(await pdf.getBlob());
-  if (mode === "print") {
-    pdf.print();
-  } else {
-    pdf.download(`specifikacija-${patientName}-${periodText.replace(/[^a-z0-9]/gi, "_")}.pdf`);
+  const content = t.sections.filter((s) => s.enabled).flatMap((s) => sections[s.key]());
+  const footerText = t.texts.footer || (facility.bankAccount ? `Uplata na račun: ${facility.bankAccount} · ${facility.name}` : "");
+
+  // pdfmake tipovi zahtevaju literalne tipove za svaku ćeliju; struktura je proverena ručno
+  return {
+    pageSize: "A4",
+    pageMargins: [40, 50, 40, 50],
+    content: content as Content[],
+    // Podnožje je funkcija (broj strane), pa se pismo primenjuje ovde
+    footer: (page: number, pages: number) =>
+      inScript(
+        {
+          columns: [
+            { text: footerText, fontSize: 8, color: "#666", alignment: "left", width: "*" },
+            ...(pages > 1 ? [{ text: `Strana ${page} od ${pages}`, fontSize: 8, color: "#666", alignment: "right", width: 80 }] : []),
+          ],
+          margin: [40, 20, 40, 0],
+        },
+        getScript()
+      ),
+    defaultStyle: { fontSize: fs },
+    styles: {
+      facilityName: { fontSize: fs + 2, bold: true },
+      patientName: { fontSize: fs + 3, bold: true },
+      subheader: { fontSize: fs + 1, bold: true },
+    },
+    info: { title: `Specifikacija troškova – ${params.patientName}`, creator: facility.name },
+  } as unknown as TDocumentDefinitions;
+}
+
+/** Logo ustanove kao PNG (pdfmake ne podržava WebP) */
+async function logoOf(params: GeneratePDFParams): Promise<string> {
+  const logo = params.facility?.logo;
+  if (!logo) return "";
+  try {
+    return await loadImageAsBase64(logo);
+  } catch {
+    console.warn("Logo nije učitan");
+    return "";
   }
+}
+
+export const generateSpecificationPDF = async (params: GeneratePDFParams): Promise<string | undefined> => {
+  const { mode = "download" } = params;
+  const doc = buildSpecificationDoc(params, await logoOf(params));
+  const pdf = pdfMake.createPdf(inScript(doc, getScript()));
+  if (mode === "preview") return URL.createObjectURL(await pdf.getBlob());
+  if (mode === "base64") return pdf.getBase64();
+  if (mode === "print") pdf.print();
+  else pdf.download(specFileName(params.patientName, params.startDate, params.endDate));
 };
