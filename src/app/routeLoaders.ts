@@ -20,6 +20,7 @@ export const pages = {
   NotificationsPage: () => import("@pages/workspace/NotificationsPage"),
   CalendarPage: () => import("@pages/workspace/CalendarPage"),
   FacilitySettingsPage: () => import("@pages/settings/FacilitySettingsPage"),
+  SharedSpecificationPage: () => import("@pages/public/SharedSpecificationPage"),
   PhysioPage: () => import("@pages/physio/PhysioPage"),
   ApprovalsPage: () => import("@pages/care/ApprovalsPage"),
   CareLogPage: () => import("@pages/care/CareLogPage"),

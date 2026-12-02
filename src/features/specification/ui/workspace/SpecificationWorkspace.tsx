@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
-import { LuCircleAlert, LuDownload, LuEye, LuInfo, LuLock, LuLockOpen, LuNotebookPen, LuPrinter, LuTriangleAlert } from "react-icons/lu";
+import { LuCircleAlert, LuDownload, LuEye, LuInfo, LuLock, LuLockOpen, LuMail, LuNotebookPen, LuPrinter, LuTriangleAlert } from "react-icons/lu";
 import Button from "@shared/ui/button/Button";
 import Badge from "@shared/ui/badge/Badge";
 import Dialog, { ConfirmDialog } from "@shared/ui/dialog/Dialog";
@@ -8,7 +8,13 @@ import { formatDay } from "@shared/lib/calendarDay";
 import { formatEUR, formatRSD } from "@shared/lib/format";
 import { getNextPeriodLabel } from "@features/specification/lib/helpers";
 import { Specification } from "@features/specification/types/types";
-import { amountLabel, categoryOf, itemNameParts, sortSpecItems, type CategoryKey } from "@features/specification/lib/items";
+import { amountLabel, CATEGORY_META, categoryOf, itemNameParts, sortSpecItems, type CategoryKey } from "@features/specification/lib/items";
+import type { SpecDocument } from "@features/specification/lib/specDocument";
+import { createShareLink } from "@features/specification/lib/share";
+import { isSectionOn, useSpecTemplate } from "@entities/spec-template/specTemplate";
+import { useAuth } from "@app/providers/AuthContext";
+import { isManager } from "@app/paths";
+import EmailSpecDialog from "./EmailSpecDialog";
 import { useBillingState } from "@features/specification/hooks/useBillingState";
 import { useFacility } from "@entities/facility/facility";
 import { useNurseEntries } from "@features/nurse-entries/model";
@@ -60,6 +66,7 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
   const [addPreset, setAddPreset] = useState<AddPreset | null>(null);
   const [lodgingOpen, setLodgingOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const addPanelRef = useRef<HTMLDivElement>(null);
 
   // Iz učinka sestre: otvori "Drugi trošak" sa opisom iz beleške, fokus na iznos
@@ -87,27 +94,62 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
   const editable = canAdd || unlocked;
   const ratesMissing = !(billing.rates.lower > 0 && billing.rates.middle > 0);
 
-  // pdfmake sa fontovima je ~1 MB — učitava se tek kad korisnik zatraži PDF
-  const exportPdf = async (mode: "download" | "print" | "preview") => {
-    const { generateSpecificationPDF } = await import("@features/specification/lib/generateSpecificationPDF");
-    return generateSpecificationPDF({
-      mode,
-      patientName,
-      startDate: spec.startDate,
-      endDate: spec.endDate,
-      items: sortSpecItems(spec.items).map((item) => ({
+  const { template } = useSpecTemplate();
+  const { user } = useAuth();
+  // Link za pregled (QR) i slanje mejlom: samo uprava (isto pravilo važi i na serveru)
+  const canShare = isManager(user?.role);
+
+  const buildDocument = (): SpecDocument => ({
+    patientName,
+    startDate: spec.startDate,
+    endDate: spec.endDate,
+    items: sortSpecItems(spec.items).map((item) => {
+      const category = categoryOf(item);
+      return {
         formattedName: itemNameParts(item).text,
         priceList: itemNameParts(item).prices,
         amount: item.amount ?? 1,
         amountText: amountLabel(item),
         price: item.price ?? 0,
-        physio: categoryOf(item) === "physio",
-      })),
-      ...billing.result,
-      nextPeriodLabel,
-      facility,
-      note: spec.note,
-    });
+        physio: category === "physio",
+        group: category === "other" ? "Ostalo" : CATEGORY_META[category].label,
+      };
+    }),
+    ...billing.result,
+    nextPeriodLabel,
+    facility,
+    note: spec.note,
+    template,
+  });
+
+  // Link za QR kod; bez njega (greška, bez prava) PDF ide bez QR koda
+  const shareFor = async (doc: SpecDocument, required = false) => {
+    if (!canShare || (!required && !isSectionOn(template, "qr"))) return null;
+    try {
+      return await createShareLink(spec._id, doc);
+    } catch (err) {
+      if (required) throw err;
+      notify.error(err, "Link za QR kod nije napravljen — PDF je bez QR koda.");
+      return null;
+    }
+  };
+
+  // pdfmake sa fontovima je ~1 MB — učitava se tek kad korisnik zatraži PDF
+  const exportPdf = async (mode: "download" | "print" | "preview") => {
+    const { generateSpecificationPDF } = await import("@features/specification/lib/generateSpecificationPDF");
+    const doc = buildDocument();
+    const share = await shareFor(doc);
+    return generateSpecificationPDF({ ...doc, mode, shareUrl: share?.url });
+  };
+
+  // Za mejl: link je obavezan (ide i u mejl), a PDF sa QR kodom ako je QR uključen u šablonu
+  const prepareEmail = async () => {
+    if (billing.dirty && !(await billing.saveBilling())) throw new Error("Obračun nije sačuvan.");
+    const { generateSpecificationPDF, specFileName } = await import("@features/specification/lib/generateSpecificationPDF");
+    const doc = buildDocument();
+    const share = (await shareFor(doc, true))!;
+    const pdf = await generateSpecificationPDF({ ...doc, mode: "base64", shareUrl: isSectionOn(template, "qr") ? share.url : undefined });
+    return { pdf: pdf ?? "", fileName: specFileName(patientName, spec.startDate, spec.endDate), shareId: share.id };
   };
   // Pregled, PDF i štampa idu sa sačuvanim dugom/smeštajem — nesačuvano se čuva usput
   const runExport = async (mode: "download" | "print" | "preview") => {
@@ -309,6 +351,8 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
         pendingCount={canAdd ? pendingCount : 0}
       />
 
+      {canShare && <EmailSpecDialog open={emailOpen} onClose={() => setEmailOpen(false)} specId={spec._id} patientName={patientName} prepare={prepareEmail} />}
+
       <LodgingDialog open={lodgingOpen} onClose={() => setLodgingOpen(false)} billing={billing} nextPeriodLabel={nextPeriodLabel} readOnly={!editable} />
 
       <ConfirmDialog
@@ -345,6 +389,11 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
           )}
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
+          {canShare && (
+            <Button variant="outline" startIcon={<LuMail className="h-4 w-4" />} onClick={() => setEmailOpen(true)}>
+              Pošalji mejlom
+            </Button>
+          )}
           <Button variant="outline" startIcon={<LuEye className="h-4 w-4" />} loading={exporting === "preview"} onClick={() => void runExport("preview")}>
             Pregled specifikacije
           </Button>

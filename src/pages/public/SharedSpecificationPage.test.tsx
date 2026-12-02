@@ -1,0 +1,65 @@
+// Javni pregled specifikacije (QR kod / link iz mejla): snimak dokumenta po šablonu, bez prijave.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import { Route, Routes } from "react-router";
+import { renderWithProviders } from "../../test/render";
+import { DEFAULT_FACILITY } from "@entities/facility/facility";
+import { DEFAULT_SPEC_TEMPLATE } from "@entities/spec-template/specTemplate";
+
+const api = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@shared/api/api", () => ({ api }));
+
+import SharedSpecificationPage from "./SharedSpecificationPage";
+
+const snapshot = {
+  patientName: "Milica Jovanović",
+  startDate: "2026-10-01T00:00:00Z",
+  endDate: "2026-10-30T00:00:00Z",
+  items: [{ formattedName: "Andol", amount: 2, price: 100 }],
+  debtEUR: 0, debtRSD: 0, lodgingEUR: 0, lodgingRSD: 0,
+  specEUR: 1, specTotalRSD: 100, totalRSD: 100, totalEUR: 1,
+  nextPeriodLabel: "",
+  note: "Hvala",
+  facility: { ...DEFAULT_FACILITY, name: "Dom Sunce", bankAccount: "160-1" },
+  template: { ...DEFAULT_SPEC_TEMPLATE, sections: DEFAULT_SPEC_TEMPLATE.sections.map((s) => (s.key === "note" ? { ...s, enabled: false } : s)) },
+};
+
+const render = () =>
+  renderWithProviders(
+    <Routes>
+      <Route path="/s/:token" element={<SharedSpecificationPage />} />
+    </Routes>,
+    { route: "/s/tajni-token-1234567890" }
+  );
+
+beforeEach(() => {
+  api.get.mockReset();
+});
+
+describe("SharedSpecificationPage", () => {
+  it("prikazuje specifikaciju iz snimka, po šablonu (isključena napomena se ne vidi)", async () => {
+    api.get.mockImplementation(async (url: string) =>
+      url.startsWith("/api/public/spec/") ? { data: { snapshot, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }
+    );
+    render();
+    expect(await screen.findByRole("heading", { name: "Milica Jovanović" })).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/api/public/spec/tajni-token-1234567890");
+    expect(screen.getByText("Dom Sunce")).toBeInTheDocument();
+    expect(screen.getByText("Andol")).toBeInTheDocument();
+    expect(screen.getByText("Račun za naplatu (ukupno)")).toBeInTheDocument();
+    expect(screen.getByText("160-1")).toBeInTheDocument();
+    expect(screen.queryByText("Hvala")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preuzmi PDF" })).toBeInTheDocument();
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+  });
+
+  it("istekao link: jasna poruka", async () => {
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/public/spec/")) throw Object.assign(new Error("x"), { isAxiosError: true, response: { status: 410, data: { message: "Link je istekao. Zatražite novu specifikaciju od doma." } } });
+      return { data: { facility: DEFAULT_FACILITY } };
+    });
+    render();
+    expect(await screen.findByText("Specifikacija nije dostupna")).toBeInTheDocument();
+    expect(screen.getByText("Link je istekao. Zatražite novu specifikaciju od doma.")).toBeInTheDocument();
+  });
+});

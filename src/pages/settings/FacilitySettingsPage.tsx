@@ -1,5 +1,7 @@
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
-import { LuBuilding2, LuFileText, LuImage, LuTrash2, LuUpload } from "react-icons/lu";
+import { useSearchParams } from "react-router";
+import { LuBuilding2, LuFileText, LuImage, LuReceipt, LuTrash2, LuUpload } from "react-icons/lu";
+import Tabs from "@shared/ui/tabs/Tabs";
 import PageHeader from "@shared/ui/page/PageHeader";
 import { Card, CardBody, CardFooter, CardHeader } from "@shared/ui/card/Card";
 import Field from "@shared/ui/form/Field";
@@ -11,6 +13,12 @@ import { notify } from "@shared/lib/notify";
 import { resizeImageToDataUrl } from "@shared/lib/resizeImage";
 import { BrandIcon } from "@widgets/shell/BrandMark";
 import { Facility, facilityContactLine, useFacility, useUpdateFacility } from "@entities/facility/facility";
+import SpecTemplateEditor from "./SpecTemplateEditor";
+
+type Tab = "ustanova" | "specifikacija";
+
+// Logo koji je bio ugrađen u PDF pre podešavanja: nudi se jednim klikom dok ustanova nema svoj
+const BUILT_IN_LOGO = "/images/logo/logo-medikalija.webp";
 
 type TextField = Exclude<keyof Facility, "logo">;
 
@@ -33,8 +41,8 @@ const SECTIONS: Array<{ title: string; description: string; icon: React.ReactNod
     ],
   },
   {
-    title: "Podaci za specifikaciju",
-    description: "Ispisuju se u zaglavlju PDF-a koji dobija porodica. Popunite samo ono što želite da se vidi.",
+    title: "Podaci za račun i specifikaciju",
+    description: "Ispisuju se u zaglavlju i u delu za uplatu PDF-a koji dobija porodica. Popunite samo ono što želite da se vidi. Raspored, tekstovi i izgled specifikacije su na kartici Specifikacija.",
     icon: <LuFileText />,
     fields: [
       { key: "address", label: "Adresa", placeholder: "Ulica i broj" },
@@ -50,6 +58,26 @@ const SECTIONS: Array<{ title: string; description: string; icon: React.ReactNod
 ];
 
 export default function FacilitySettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "specifikacija" ? "specifikacija" : "ustanova";
+  return (
+    <>
+      <PageHeader title="Podešavanja ustanove" description="Podaci ustanove, logo i izgled specifikacije koju dobija porodica." />
+      <Tabs<Tab>
+        className="mb-6"
+        value={tab}
+        onChange={(v) => setParams(v === "ustanova" ? {} : { tab: v }, { replace: true })}
+        items={[
+          { value: "ustanova", label: "Ustanova", icon: <LuBuilding2 className="h-4 w-4" /> },
+          { value: "specifikacija", label: "Specifikacija", icon: <LuReceipt className="h-4 w-4" /> },
+        ]}
+      />
+      {tab === "ustanova" ? <FacilityForm /> : <SpecTemplateEditor />}
+    </>
+  );
+}
+
+function FacilityForm() {
   const formId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const { data, isLoading, isError, refetch } = useFacility();
@@ -89,14 +117,21 @@ export default function FacilitySettingsPage() {
 
   const contact = facilityContactLine(form);
 
+  const applyBuiltInLogo = async () => {
+    try {
+      const blob = await (await fetch(BUILT_IN_LOGO)).blob();
+      set("logo", await resizeImageToDataUrl(new File([blob], "logo.webp", { type: blob.type || "image/webp" })));
+    } catch (err) {
+      notify.error(err, "Logo nije učitan.");
+    }
+  };
+
   return (
     <>
-      <PageHeader title="Podešavanja ustanove" description="Naziv, logo i podaci koji se prikazuju u aplikaciji i na specifikacijama." />
-
       <form id={formId} onSubmit={onSubmit} className="grid items-start gap-6 xl:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           <Card>
-            <CardHeader icon={<LuImage />} title="Logo" description="PNG ili JPG, najbolje sa providnom pozadinom. Smanjuje se automatski." />
+            <CardHeader icon={<LuImage />} title="Logo" description="Prikazuje se u aplikaciji i na PDF specifikaciji. PNG ili JPG, najbolje sa providnom pozadinom. Smanjuje se automatski." />
             <CardBody className="flex flex-wrap items-center gap-5">
               <div className="flex h-24 w-48 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50 p-2 dark:border-gray-700 dark:bg-white/[0.03]">
                 {form.logo ? (
@@ -118,6 +153,11 @@ export default function FacilitySettingsPage() {
                 <Button type="button" variant="outline" size="sm" startIcon={<LuUpload className="h-4 w-4" />} onClick={() => fileRef.current?.click()}>
                   {form.logo ? "Promeni logo" : "Dodaj logo"}
                 </Button>
+                {!form.logo && (
+                  <Button type="button" variant="ghost" size="sm" startIcon={<LuImage className="h-4 w-4" />} onClick={() => void applyBuiltInLogo()}>
+                    Koristi logo Medikalija
+                  </Button>
+                )}
                 {form.logo && (
                   <Button type="button" variant="ghost" size="sm" startIcon={<LuTrash2 className="h-4 w-4" />} onClick={() => set("logo", "")}>
                     Ukloni logo

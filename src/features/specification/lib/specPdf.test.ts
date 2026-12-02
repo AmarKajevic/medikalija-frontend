@@ -73,3 +73,65 @@ describe("PDF specifikacije: vanredna fizikalna terapija", () => {
     if (process.env.SPEC_PDF_OUT2) (await import("node:fs")).writeFileSync(process.env.SPEC_PDF_OUT2, JSON.stringify(captured.doc));
   });
 });
+
+describe("PDF specifikacije po šablonu", () => {
+  const base = {
+    patientName: "Milica Jovanović",
+    startDate: "2026-09-25T00:00:00Z",
+    endDate: "2026-10-24T00:00:00Z",
+    items: [
+      { formattedName: "Andol", amount: 1, price: 100, group: "Lekovi — tablete, kapsule" },
+      { formattedName: "Pelene", amount: 3, price: 300, group: "Potrošni materijal" },
+      { formattedName: "Brufen", amount: 1, price: 50, group: "Lekovi — tablete, kapsule" },
+    ],
+    debtEUR: 0, debtRSD: 0, lodgingEUR: 0, lodgingRSD: 0,
+    specEUR: 4.5, specTotalRSD: 450, totalRSD: 450, totalEUR: 4.5,
+    nextPeriodLabel: "",
+    note: "Napomena uprave",
+    facility: { name: "Test dom", bankAccount: "160-123-45", logo: "" } as never,
+  };
+  const qrOf = (node: unknown): string[] =>
+    node == null || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(qrOf) : Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => (k === "qr" && typeof v === "string" ? [v] : qrOf(v)));
+
+  it("delovi idu redom iz šablona, isključeni se ne štampaju; naslovi sa {period}", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    const template = {
+      ...DEFAULT_SPEC_TEMPLATE,
+      sections: [
+        { key: "totals" as const, enabled: true, title: "Za uplatu" },
+        { key: "items" as const, enabled: true, title: "Troškovi ({period})" },
+        { key: "note" as const, enabled: false, title: "Napomena:" },
+        { key: "payment" as const, enabled: true, title: "Uplata" },
+      ],
+      texts: { ...DEFAULT_SPEC_TEMPLATE.texts, legalNote: "Nije u sistemu PDV-a." },
+    };
+    const t = texts(buildSpecificationDoc({ ...base, template }).content);
+    expect(t.indexOf("Za uplatu")).toBeLessThan(t.indexOf("Troškovi (25.09.2026. – 24.10.2026.)"));
+    expect(t.indexOf("Troškovi (25.09.2026. – 24.10.2026.)")).toBeLessThan(t.indexOf("Uplata"));
+    expect(t).not.toContain("Napomena uprave");
+    expect(t).not.toContain("Test dom"); // zaglavlje nije u šablonu
+    expect(t).toContain("160-123-45");
+    expect(t).toContain("Nije u sistemu PDV-a.");
+  });
+
+  it("QR kod sa linkom samo kad postoji link; stavke po grupama", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    expect(qrOf(buildSpecificationDoc(base).content)).toEqual([]);
+    const doc = buildSpecificationDoc({ ...base, shareUrl: "https://dom.test/s/abc", template: { ...DEFAULT_SPEC_TEMPLATE, groupItems: true } });
+    expect(qrOf(doc.content)).toEqual(["https://dom.test/s/abc"]);
+    const t = texts(doc.content);
+    // Grupe redom kako dolaze, stavke ispod svoje grupe
+    expect(t.indexOf("Lekovi — tablete, kapsule")).toBeLessThan(t.indexOf("Andol"));
+    expect(t.indexOf("Brufen")).toBeLessThan(t.indexOf("Potrošni materijal"));
+    expect(t.indexOf("Potrošni materijal")).toBeLessThan(t.indexOf("Pelene"));
+  });
+
+  it("ćirilica: link ispod QR koda ostaje latinicom", async () => {
+    const { inScript } = await import("@shared/lib/pdfScript");
+    const out = inScript({ stack: [{ text: "Pregled" }, { text: "https://dom.test/s/abc", link: "https://dom.test/s/abc" }] }, "cyrillic");
+    expect(out.stack[0]!.text).toBe("Преглед");
+    expect(out.stack[1]!.text).toBe("https://dom.test/s/abc");
+  });
+});
