@@ -3,6 +3,7 @@ import Dialog from "@shared/ui/dialog/Dialog";
 import { formatEUR, formatRSD } from "@shared/lib/format";
 import type { BillingState } from "@features/specification/hooks/useBillingState";
 import { billingRows } from "@features/specification/lib/billingRows";
+import OverflowText from "@shared/ui/tooltip/OverflowTooltip";
 import BillingPanel from "./BillingPanel";
 
 // Dugme iznad kursa evra: otvara dijalog za smeštaj i dug (nekada drugi korak čarobnjaka)
@@ -64,8 +65,8 @@ export function LodgingRows({ billing, nextPeriodLabel, onEdit, readOnly }: { bi
         {rows.map((r) => (
           <li key={r.kind} className="group flex items-center gap-3 rounded-lg px-1 py-2 hover:bg-gray-50 dark:hover:bg-white/[0.03]">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-base text-gray-800 dark:text-white/90">{r.label}</p>
-              <p className="truncate text-xs text-gray-500 dark:text-gray-400">{r.note}</p>
+              <OverflowText as="p" lines={2} text={r.label} className="text-base text-gray-800 dark:text-white/90" />
+              <OverflowText as="p" text={r.note} className="text-xs text-gray-500 dark:text-gray-400" />
             </div>
             <span className="w-36 shrink-0 text-right tabular-nums">
               <span className="block text-base font-medium text-gray-800 dark:text-white/90">{formatEUR(r.eur)}</span>
