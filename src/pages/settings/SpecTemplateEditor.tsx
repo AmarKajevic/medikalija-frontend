@@ -1,5 +1,5 @@
-import { DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { LuArrowDown, LuArrowUp, LuEye, LuGripVertical, LuLayoutList, LuPalette, LuQrCode, LuRotateCcw, LuType } from "react-icons/lu";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { LuEye, LuLayoutList, LuLayoutTemplate, LuPalette, LuQrCode, LuRotateCcw, LuType } from "react-icons/lu";
 import { Card, CardBody, CardFooter, CardHeader } from "@shared/ui/card/Card";
 import Field from "@shared/ui/form/Field";
 import { Checkbox, Input, Select, Textarea } from "@shared/ui/form/controls";
@@ -10,13 +10,19 @@ import { ErrorState } from "@shared/ui/feedback/EmptyState";
 import { notify } from "@shared/lib/notify";
 import { useFacility } from "@entities/facility/facility";
 import {
-  SECTION_META,
+  DEFAULT_STYLE,
+  SPEC_PRESETS,
+  applyPreset,
+  layoutRows,
+  type SpecPreset,
+  type SpecStyle,
   type SpecTemplate,
   type SpecTemplateTexts,
   useResetSpecTemplate,
   useSaveSpecTemplate,
   useSpecTemplate,
 } from "@entities/spec-template/specTemplate";
+import SpecLayoutEditor from "./SpecLayoutEditor";
 import type { SpecDocument } from "@features/specification/lib/specDocument";
 
 // Boje naglaska: zelena ustanove i paleta koju razlikuju i daltonisti (Okabe–Ito)
@@ -27,6 +33,13 @@ const SWATCHES = [
   { value: "#cc79a7", label: "Ljubičasta" },
   { value: "#009e73", label: "Tirkizna" },
   { value: "#1f2937", label: "Tamnosiva" },
+];
+
+const STYLE_FIELDS: Array<{ key: keyof SpecStyle; label: string; options: Array<[string, string]> }> = [
+  { key: "header", label: "Zaglavlje ustanove", options: [["line", "Linija ispod"], ["band", "Traka u boji"], ["plain", "Bez ukrasa"]] },
+  { key: "table", label: "Tabele", options: [["grid", "Sve linije"], ["lines", "Samo vodoravne linije"], ["striped", "Senčeni redovi"]] },
+  { key: "total", label: "Iznos za uplatu", options: [["plain", "Običan"], ["highlight", "Istaknut bojom"]] },
+  { key: "titles", label: "Naslovi delova", options: [["plain", "Obični"], ["caps", "VELIKA SLOVA"], ["underline", "Podvučeni"]] },
 ];
 
 const TEXT_FIELDS: Array<{ key: keyof SpecTemplateTexts; label: string; hint?: string; placeholder?: string; multiline?: boolean; max: number }> = [
@@ -75,6 +88,7 @@ export default function SpecTemplateEditor() {
   const reset = useResetSpecTemplate();
   const [form, setForm] = useState<SpecTemplate | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [preset, setPreset] = useState<SpecPreset | null>(null);
 
   useEffect(() => {
     if (data) setForm(data);
@@ -88,6 +102,7 @@ export default function SpecTemplateEditor() {
   if (!form) return <PageLoader />;
 
   const update = (patch: Partial<SpecTemplate>) => setForm((f) => (f ? { ...f, ...patch } : f));
+  const style = { ...DEFAULT_STYLE, ...form.style };
   const setText = (key: keyof SpecTemplateTexts, value: string) => setForm((f) => (f ? { ...f, texts: { ...f.texts, [key]: value } } : f));
 
   const onSave = () =>
@@ -100,18 +115,39 @@ export default function SpecTemplateEditor() {
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(380px,44%)]">
       <div className="space-y-6">
         <Card>
-          <CardHeader
-            icon={<LuLayoutList />}
-            title="Raspored specifikacije"
-            description="Prevucite delove (ili koristite strelice) da odredite šta ide prvo. Isključen deo se ne štampa. U naslovima možete koristiti {period}, {sledeciPeriod} i {korisnik}."
-          />
+          <CardHeader icon={<LuLayoutTemplate />} title="Gotovi šabloni" description="Izaberite izgled kao polaznu tačku, pa ga doradite. Vaši tekstovi, naslovi i dodatna polja ostaju." />
           <CardBody>
-            <SectionList template={form} onChange={(sections) => update({ sections })} />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
+              {SPEC_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPreset(p)}
+                  aria-label={`Šablon ${p.name}`}
+                  className="group rounded-xl border border-gray-200 p-2 text-left transition hover:border-brand-500 hover:shadow-theme-sm dark:border-gray-700"
+                >
+                  <PresetThumb preset={p} />
+                  <p className="mt-2 text-sm font-medium text-gray-900 dark:text-white">{p.name}</p>
+                  <p className="line-clamp-2 text-xs text-gray-500 dark:text-gray-400">{p.description}</p>
+                </button>
+              ))}
+            </div>
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader icon={<LuPalette />} title="Izgled" description="Boja naglaska (naslovi, zaglavlja tabela, linija ispod zaglavlja) i veličina slova." />
+          <CardHeader
+            icon={<LuLayoutList />}
+            title="Raspored specifikacije"
+            description="Delovi se slažu u redove: dva dela po pola (ili tri po trećinu) staju jedan pored drugog. Prevucite deo ili ga kliknite pa koristite strelice. U naslovima i tekstu možete koristiti polja kao {period} i {korisnik}."
+          />
+          <CardBody>
+            <SpecLayoutEditor sections={form.sections} accent={form.accentColor} onChange={(sections) => update({ sections })} />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader icon={<LuPalette />} title="Izgled" description="Boja naglaska, veličina slova i stil zaglavlja, tabela i naslova." />
           <CardBody className="space-y-5">
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Boja naglaska</legend>
@@ -150,12 +186,17 @@ export default function SpecTemplateEditor() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Zaglavlje ustanove" htmlFor={`${formId}-align`}>
-                <Select id={`${formId}-align`} value={form.headerAlign} onChange={(e) => update({ headerAlign: e.target.value as SpecTemplate["headerAlign"] })}>
-                  <option value="left">Levo</option>
-                  <option value="center">Na sredini</option>
-                </Select>
-              </Field>
+              {STYLE_FIELDS.map((f) => (
+                <Field key={f.key} label={f.label} htmlFor={`${formId}-st-${f.key}`}>
+                  <Select id={`${formId}-st-${f.key}`} value={style[f.key]} onChange={(e) => update({ style: { ...style, [f.key]: e.target.value } as SpecStyle })}>
+                    {f.options.map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ))}
             </div>
             <Checkbox
               id={`${formId}-group`}
@@ -229,6 +270,21 @@ export default function SpecTemplateEditor() {
       </div>
 
       <ConfirmDialog
+        open={!!preset}
+        onClose={() => setPreset(null)}
+        onConfirm={() => {
+          if (preset) {
+            setForm((f) => (f ? applyPreset(f, preset) : f));
+            notify.success(`Primenjen šablon „${preset.name}”. Sačuvajte kad budete zadovoljni.`);
+          }
+          setPreset(null);
+        }}
+        title={preset ? `Primeniti šablon „${preset.name}”?` : ""}
+        description="Menjaju se raspored, boja i stil. Tekstovi, naslovi i dodatna polja ostaju. Ništa se ne čuva dok ne kliknete „Sačuvaj šablon”."
+        confirmText="Primeni"
+      />
+
+      <ConfirmDialog
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         onConfirm={() =>
@@ -250,107 +306,34 @@ export default function SpecTemplateEditor() {
   );
 }
 
-/** Lista delova: prevlačenje mišem, strelice (tastatura), uključi/isključi i naslov */
-function SectionList({ template, onChange }: { template: SpecTemplate; onChange: (sections: SpecTemplate["sections"]) => void }) {
-  const listId = useId();
-  const dragFrom = useRef<number | null>(null);
-  const [dragging, setDragging] = useState<number | null>(null);
-  const sections = template.sections;
-
-  const move = (from: number, to: number) => {
-    if (to < 0 || to >= sections.length || from === to) return;
-    const next = [...sections];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item!);
-    onChange(next);
-  };
-  const patch = (i: number, p: Partial<SpecTemplate["sections"][number]>) => onChange(sections.map((s, j) => (j === i ? { ...s, ...p } : s)));
-
-  const onDragStart = (i: number) => (e: DragEvent) => {
-    dragFrom.current = i;
-    setDragging(i);
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", String(i));
-  };
-  // Pomeranje uživo dok se prevlači: red zauzima mesto ispod kursora
-  const onDragOver = (i: number) => (e: DragEvent) => {
-    e.preventDefault();
-    const from = dragFrom.current;
-    if (from === null || from === i) return;
-    move(from, i);
-    dragFrom.current = i;
-    setDragging(i);
-  };
-  const onDragEnd = () => {
-    dragFrom.current = null;
-    setDragging(null);
-  };
-
+/** Umanjeni prikaz gotovog šablona: redovi delova u boji šablona */
+function PresetThumb({ preset }: { preset: SpecPreset }) {
+  const rows = layoutRows(preset.layout.map((l) => ({ ...l, width: l.width ?? "full" })));
+  const span = { full: "col-span-6", twoThirds: "col-span-4", half: "col-span-3", third: "col-span-2" } as const;
+  const big = new Set(["items", "totals", "lodging"]);
   return (
-    <ol className="space-y-2" aria-label="Delovi specifikacije redom">
-      {sections.map((s, i) => {
-        const meta = SECTION_META[s.key];
-        return (
-          <li
-            key={s.key}
-            draggable
-            onDragStart={onDragStart(i)}
-            onDragOver={onDragOver(i)}
-            onDrop={(e) => e.preventDefault()}
-            onDragEnd={onDragEnd}
-            className={`rounded-xl border p-3 transition ${
-              dragging === i ? "border-brand-500 bg-brand-50 opacity-70 dark:bg-brand-500/10" : s.enabled ? "border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900" : "border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-white/[0.02]"
-            }`}
-          >
-            <div className="flex items-start gap-2">
-              <span className="mt-0.5 cursor-grab text-gray-400 active:cursor-grabbing" title="Prevucite da promenite redosled" aria-hidden>
-                <LuGripVertical className="h-5 w-5" />
-              </span>
-              <span className="mt-0.5 w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-gray-400">{i + 1}.</span>
-              <div className="min-w-0 flex-1">
-                <Checkbox
-                  id={`${listId}-${s.key}`}
-                  checked={s.enabled}
-                  onChange={(e) => patch(i, { enabled: e.target.checked })}
-                  label={<span className="font-medium">{meta.label}</span>}
-                  description={meta.description}
+    <div aria-hidden className="aspect-[3/4] overflow-hidden rounded-md bg-white p-2 ring-1 ring-gray-200 dark:ring-gray-700">
+      <div className="space-y-1">
+        {rows.map((row, i) => (
+          <div key={i} className="grid grid-cols-6 gap-1">
+            {row.map((b) => {
+              const header = b.key === "header";
+              const band = header && preset.style.header === "band";
+              return (
+                <div
+                  key={b.key}
+                  className={`${span[b.width]} rounded-sm ${big.has(b.key) ? "h-4" : b.key === "qr" ? "h-3.5" : "h-2.5"}`}
+                  style={{
+                    backgroundColor: band ? preset.accentColor : b.key === "totals" && preset.style.total === "highlight" ? `${preset.accentColor}55` : `${preset.accentColor}${header ? "33" : "1a"}`,
+                    borderBottom: header && preset.style.header === "line" ? `2px solid ${preset.accentColor}` : undefined,
+                  }}
                 />
-                {meta.titled && s.enabled && (
-                  <Input
-                    aria-label={`Naslov: ${meta.label}`}
-                    value={s.title}
-                    maxLength={120}
-                    placeholder={meta.titlePlaceholder ?? "bez naslova"}
-                    onChange={(e) => patch(i, { title: e.target.value })}
-                    className="mt-2"
-                  />
-                )}
-              </div>
-              <div className="flex shrink-0 flex-col gap-1">
-                <button
-                  type="button"
-                  onClick={() => move(i, i - 1)}
-                  disabled={i === 0}
-                  aria-label={`Pomeri gore: ${meta.label}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 disabled:opacity-30 dark:text-[#8CCBF2]"
-                >
-                  <LuArrowUp className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => move(i, i + 1)}
-                  disabled={i === sections.length - 1}
-                  aria-label={`Pomeri dole: ${meta.label}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0072B2]/10 text-[#005A8C] hover:bg-[#0072B2]/20 disabled:opacity-30 dark:text-[#8CCBF2]"
-                >
-                  <LuArrowDown className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

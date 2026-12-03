@@ -53,6 +53,27 @@ describe("SharedSpecificationPage", () => {
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
   });
 
+  it("dodatna polja i podaci o dokumentu; stari snimak bez širina i stila radi", async () => {
+    const template = {
+      ...DEFAULT_SPEC_TEMPLATE,
+      sections: [
+        { key: "header", enabled: true, title: "", width: "half", align: "left" },
+        { key: "docInfo", enabled: true, title: "RAČUN", width: "half", align: "right" },
+        { key: "custom-a1", kind: "text", enabled: true, title: "Za {korisnik}", text: "Uplatiti {ukupnoRSD} na {racun}", width: "full", align: "left", boxed: true },
+        { key: "items", enabled: true, title: "Stavke" }, // bez širine (stari snimak)
+      ],
+      style: undefined,
+    };
+    api.get.mockImplementation(async (url: string) =>
+      url.startsWith("/api/public/spec/") ? { data: { snapshot: { ...snapshot, template }, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }
+    );
+    render();
+    expect(await screen.findByRole("heading", { name: "Za Milica Jovanović" })).toBeInTheDocument();
+    expect(screen.getByText("Uplatiti 100,00 RSD na 160-1")).toBeInTheDocument();
+    expect(screen.getByText("RAČUN")).toBeInTheDocument();
+    expect(screen.getByText("Andol")).toBeInTheDocument();
+  });
+
   it("istekao link: jasna poruka", async () => {
     api.get.mockImplementation(async (url: string) => {
       if (url.startsWith("/api/public/spec/")) throw Object.assign(new Error("x"), { isAxiosError: true, response: { status: 410, data: { message: "Link je istekao. Zatražite novu specifikaciju od doma." } } });

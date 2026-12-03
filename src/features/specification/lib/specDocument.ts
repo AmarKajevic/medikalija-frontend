@@ -2,7 +2,7 @@
 // (generateSpecificationPDF) i za javnu stranicu (QR kod / link iz mejla).
 import { formatDay } from "@shared/lib/calendarDay";
 import type { Facility } from "@entities/facility/facility";
-import type { SpecTemplate } from "@entities/spec-template/specTemplate";
+import type { FillVars, SpecTemplate } from "@entities/spec-template/specTemplate";
 
 export interface SpecDocItem {
   formattedName: string;
@@ -137,4 +137,25 @@ export function groupItems(items: SpecDocItem[]): Array<{ group: string; items: 
 export function snapshotOf(doc: SpecDocument): SpecDocument {
   const { facility, ...rest } = doc;
   return { ...rest, ...(facility ? { facility: { ...facility, logo: "" } } : {}) };
+}
+
+/** Današnji datum (lokalno vreme) kao 03.12.2026. — datum izdavanja dokumenta */
+export function todayLabel(d = new Date()): string {
+  return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}.`;
+}
+
+const fmt2 = new Intl.NumberFormat("sr-Latn-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Vrednosti polja za zamenu ({korisnik}, {ukupnoRSD}...) — iste za PDF i pregled na mreži */
+export function fillVarsOf(doc: SpecDocument, period: string, facility: Pick<Facility, "name" | "bankAccount">): FillVars {
+  return {
+    period,
+    nextPeriod: doc.nextPeriodLabel,
+    patient: doc.patientName,
+    date: todayLabel(),
+    totalRSD: `${fmt2.format(Number(doc.totalRSD) || 0)} RSD`,
+    totalEUR: `${fmt2.format(Number(doc.totalEUR) || 0)} €`,
+    facility: facility.name,
+    account: facility.bankAccount,
+  };
 }

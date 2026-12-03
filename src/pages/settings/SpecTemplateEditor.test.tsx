@@ -26,30 +26,74 @@ beforeEach(() => {
   );
 });
 
-const order = () => within(screen.getByRole("list", { name: "Delovi specifikacije redom" })).getAllByRole("checkbox").map((c) => c.closest("label")!.textContent);
+const page = () => screen.getByRole("list", { name: "Delovi specifikacije redom" });
+const order = () => within(page()).getAllByRole("listitem").map((c) => c.textContent ?? "");
+const tile = (name: string) => within(page()).getByRole("button", { name: new RegExp(name) });
 
 describe("SpecTemplateEditor", () => {
-  it("strelice menjaju redosled; isključen deo i naslov idu u sačuvan šablon", async () => {
+  it("klik na deo pa strelice menjaju mesto; širina, isključivanje, naslov i boja idu u sačuvan šablon", async () => {
     api.put.mockImplementation(async (_url: string, body: object) => ({ data: { template: body } }));
     const { user } = renderWithProviders(<SpecTemplateEditor />);
     await screen.findByRole("list", { name: "Delovi specifikacije redom" });
     expect(screen.getByRole("button", { name: "Sačuvaj šablon" })).toBeDisabled();
 
+    await user.click(tile(SECTION_META.totals.short));
     await user.click(screen.getByRole("button", { name: `Pomeri gore: ${SECTION_META.totals.label}` }));
-    expect(order()[4]).toContain(SECTION_META.totals.label);
-    await user.click(screen.getByRole("checkbox", { name: new RegExp(SECTION_META.note.label) }));
-    const title = screen.getByRole("textbox", { name: `Naslov: ${SECTION_META.patient.label}` });
-    await user.type(title, "SPECIFIKACIJA");
+    expect(order()[5]).toContain(SECTION_META.totals.short);
+    await user.click(within(screen.getByRole("group", { name: `Širina: ${SECTION_META.totals.label}` })).getByRole("button", { name: "Polovina" }));
+
+    await user.click(tile(SECTION_META.note.short));
+    await user.click(screen.getByRole("button", { name: "Isključi" }));
+    expect(order().join()).not.toContain(SECTION_META.note.short);
+
+    await user.click(tile(SECTION_META.patient.short));
+    await user.type(screen.getByRole("textbox", { name: `Naslov: ${SECTION_META.patient.label}` }), "SPECIFIKACIJA");
     await user.click(screen.getByRole("button", { name: "Plava" }));
 
     await user.click(screen.getByRole("button", { name: "Sačuvaj šablon" }));
     const sent = api.put.mock.calls[0]![1] as typeof DEFAULT_SPEC_TEMPLATE;
     expect(api.put.mock.calls[0]![0]).toBe("/api/settings/spec-template");
-    expect(sent.sections.map((s) => s.key).slice(3, 6)).toEqual(["physio", "totals", "items"]);
+    expect(sent.sections.map((s) => s.key).slice(4, 8)).toEqual(["lodging", "physio", "totals", "items"]);
+    expect(sent.sections.find((s) => s.key === "totals")!.width).toBe("half");
     expect(sent.sections.find((s) => s.key === "note")!.enabled).toBe(false);
     expect(sent.sections.find((s) => s.key === "patient")!.title).toBe("SPECIFIKACIJA");
     expect(sent.accentColor).toBe("#0072b2");
     expect(notify.success).toHaveBeenCalledWith("Šablon specifikacije je sačuvan.");
+  });
+
+  it("dodatno polje sa tekstom i poljem za zamenu, desno od zaglavlja", async () => {
+    api.put.mockImplementation(async (_url: string, body: object) => ({ data: { template: body } }));
+    const { user } = renderWithProviders(<SpecTemplateEditor />);
+    await screen.findByRole("list", { name: "Delovi specifikacije redom" });
+    await user.click(screen.getByRole("button", { name: "Tekst" }));
+    await user.type(screen.getByLabelText("Tekst"), "Rok plaćanja: 8 dana, ");
+    await user.click(screen.getByRole("button", { name: "{ukupnoRSD}" }));
+    await user.click(screen.getByRole("button", { name: "Desno" }));
+    // Na mesto odmah posle zaglavlja: gore dok ne bude drugi
+    for (let i = 0; i < 20 && order()[1] !== order().find((o) => o.startsWith("Tekst")); i++) {
+      const up = screen.getByRole("button", { name: /^Pomeri levo: Tekst/ });
+      if ((up as HTMLButtonElement).disabled) break;
+      await user.click(up);
+    }
+    await user.click(tile(SECTION_META.header.short));
+    await user.click(within(screen.getByRole("group", { name: `Širina: ${SECTION_META.header.label}` })).getByRole("button", { name: "Polovina" }));
+
+    await user.click(screen.getByRole("button", { name: "Sačuvaj šablon" }));
+    const sent = api.put.mock.calls[0]![1] as typeof DEFAULT_SPEC_TEMPLATE;
+    const custom = sent.sections[1]!;
+    expect(custom.key).toMatch(/^custom-[a-z0-9]+$/);
+    expect(custom).toMatchObject({ kind: "text", text: "Rok plaćanja: 8 dana, {ukupnoRSD}", align: "right", width: "half", enabled: true });
+    expect(sent.sections[0]).toMatchObject({ key: "header", width: "half" });
+  });
+
+  it("gotov šablon menja raspored i stil posle potvrde", async () => {
+    const { user } = renderWithProviders(<SpecTemplateEditor />);
+    await screen.findByRole("list", { name: "Delovi specifikacije redom" });
+    await user.click(screen.getByRole("button", { name: "Šablon Moderan" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Primeni" }));
+    expect(order().slice(0, 4).map((o) => o.replace(/[^A-Za-zš ]/g, "").trim())).toEqual([SECTION_META.header.short, "QR kod", SECTION_META.patient.short, SECTION_META.docInfo.short]);
+    expect(screen.getByLabelText("Tabele")).toHaveValue("striped");
+    expect(screen.getByRole("button", { name: "Sačuvaj šablon" })).toBeEnabled();
   });
 
   it("pregled PDF-a se pravi iz šablona koji se menja (sa primerom QR koda)", async () => {
