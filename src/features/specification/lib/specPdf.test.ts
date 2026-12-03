@@ -96,13 +96,14 @@ describe("PDF specifikacije po šablonu", () => {
   it("delovi idu redom iz šablona, isključeni se ne štampaju; naslovi sa {period}", async () => {
     const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
     const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    const sec = { width: "full" as const, align: "left" as const };
     const template = {
       ...DEFAULT_SPEC_TEMPLATE,
       sections: [
-        { key: "totals" as const, enabled: true, title: "Za uplatu" },
-        { key: "items" as const, enabled: true, title: "Troškovi ({period})" },
-        { key: "note" as const, enabled: false, title: "Napomena:" },
-        { key: "payment" as const, enabled: true, title: "Uplata" },
+        { ...sec, key: "totals" as const, enabled: true, title: "Za uplatu" },
+        { ...sec, key: "items" as const, enabled: true, title: "Troškovi ({period})" },
+        { ...sec, key: "note" as const, enabled: false, title: "Napomena:" },
+        { ...sec, key: "payment" as const, enabled: true, title: "Uplata" },
       ],
       texts: { ...DEFAULT_SPEC_TEMPLATE.texts, legalNote: "Nije u sistemu PDV-a." },
     };
@@ -126,6 +127,35 @@ describe("PDF specifikacije po šablonu", () => {
     expect(t.indexOf("Lekovi — tablete, kapsule")).toBeLessThan(t.indexOf("Andol"));
     expect(t.indexOf("Brufen")).toBeLessThan(t.indexOf("Potrošni materijal"));
     expect(t.indexOf("Potrošni materijal")).toBeLessThan(t.indexOf("Pelene"));
+  });
+
+  it("delovi iste širine staju jedan pored drugog; dodatna polja sa poljima za zamenu; stil", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    const template = {
+      ...DEFAULT_SPEC_TEMPLATE,
+      style: { header: "band" as const, table: "striped" as const, total: "highlight" as const, titles: "caps" as const },
+      sections: [
+        { key: "header" as const, enabled: true, title: "", width: "half" as const, align: "left" as const },
+        { key: "custom-a" as const, kind: "text" as const, enabled: true, title: "Račun za {korisnik}", text: "Ukupno: {ukupnoRSD}", width: "half" as const, align: "right" as const, boxed: true },
+        { key: "custom-b" as const, kind: "space" as const, enabled: true, title: "", width: "third" as const, align: "left" as const },
+        { key: "qr" as const, enabled: true, title: "Pregled", width: "third" as const, align: "left" as const },
+        { key: "totals" as const, enabled: true, title: "Obračun", width: "full" as const, align: "left" as const },
+      ],
+    };
+    const doc = buildSpecificationDoc({ ...base, shareUrl: "https://dom.test/s/abc", template });
+    const content = doc.content as Array<{ columns?: Array<{ width: number | string; stack?: unknown[] }> }>;
+    // Prvi red: zaglavlje i tekst po pola; drugi: prazno, QR i slobodno mesto desno
+    expect(content[0]!.columns!.map((c) => c.width)).toEqual([249, 249]);
+    expect(content[1]!.columns).toHaveLength(3);
+    expect(content[1]!.columns![2]!.width).toBe("*");
+    expect(qrOf(content[1])).toEqual(["https://dom.test/s/abc"]);
+    const t = texts(doc.content);
+    expect(t).toContain("RAČUN ZA MILICA JOVANOVIĆ");
+    expect(t).toContain("Ukupno: 450,00 RSD");
+    expect(t).toContain("OBRAČUN");
+    // Istaknut red za uplatu: puna boja naglaska
+    expect(JSON.stringify(doc.content)).toContain(`"fillColor":"${DEFAULT_SPEC_TEMPLATE.accentColor}","color":"#ffffff"`);
   });
 
   it("ćirilica: link ispod QR koda ostaje latinicom", async () => {
