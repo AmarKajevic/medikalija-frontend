@@ -47,7 +47,7 @@ describe("SharedSpecificationPage", () => {
     expect(screen.getByText("Dom Sunce")).toBeInTheDocument();
     expect(screen.getByText("Andol")).toBeInTheDocument();
     expect(screen.getByText("Račun za naplatu (ukupno)")).toBeInTheDocument();
-    expect(screen.getByText("160-1")).toBeInTheDocument();
+    expect(screen.getByText("Tekući račun: 160-1 · Dom Sunce")).toBeInTheDocument();
     expect(screen.queryByText("Hvala")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preuzmi PDF" })).toBeInTheDocument();
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");

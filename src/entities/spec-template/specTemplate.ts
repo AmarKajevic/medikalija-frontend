@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@shared/api/api";
+import { defaultParts, type SpecPart } from "./parts";
 
 // Šablon PDF specifikacije (Podešavanja → Specifikacija): raspored delova (redosled i širina —
 // delovi se slažu jedan pored drugog dok ima mesta u redu), dodatna polja, naslovi, tekstovi,
@@ -21,6 +22,8 @@ export interface SpecSection {
   title: string;
   width: SectionWidth;
   align: SectionAlign;
+  /** Elementi ugrađenog dela (logo, naziv, kolone, redovi...) redom; vidi parts.ts */
+  parts?: SpecPart[];
   /** Samo dodatna polja */
   kind?: CustomKind;
   text?: string;
@@ -71,7 +74,27 @@ export const DEFAULT_SECTION_TITLES: Record<SectionKey, string> = {
 const DEFAULT_ALIGN: Partial<Record<SectionKey, SectionAlign>> = { patient: "center", docInfo: "right", qr: "right" };
 // Podrazumevano: zaglavlje levo, QR kod u gornjem desnom uglu
 const DEFAULT_WIDTH: Partial<Record<SectionKey, SectionWidth>> = { header: "twoThirds", qr: "third" };
-const builtIn = (key: SectionKey, enabled: boolean): SpecSection => ({ key, enabled, title: DEFAULT_SECTION_TITLES[key], width: DEFAULT_WIDTH[key] ?? "full", align: DEFAULT_ALIGN[key] ?? "left" });
+const DEFAULT_TEXTS: SpecTemplateTexts = {
+  paymentInstructions: "Molimo da uplatu izvršite u roku od 8 dana od prijema specifikacije. U svrsi uplate navedite ime i prezime korisnika i period.",
+  legalNote: "",
+  footer: "",
+  signatureLeft: "Sastavio",
+  signatureRight: "Odgovorno lice",
+  responsiblePerson: "",
+  qrCaption: "Skenirajte kod telefonom da vidite specifikaciju na mreži.",
+};
+
+const builtIn = (key: SectionKey, enabled: boolean): SpecSection => ({
+  key,
+  enabled,
+  title: DEFAULT_SECTION_TITLES[key],
+  width: DEFAULT_WIDTH[key] ?? "full",
+  align: DEFAULT_ALIGN[key] ?? "left",
+  parts: defaultParts(key, DEFAULT_TEXTS),
+});
+
+/** Elementi dela; stari šabloni (bez elemenata) dobijaju podrazumevane iz svojih tekstova */
+export const partsOf = (t: Pick<SpecTemplate, "texts">, s: SpecSection): SpecPart[] => (s.parts?.length ? s.parts : defaultParts(s.key, t.texts ?? DEFAULT_TEXTS));
 
 export const DEFAULT_STYLE: SpecStyle = { header: "line", table: "grid", total: "plain", titles: "plain" };
 
@@ -81,15 +104,7 @@ export const DEFAULT_SPEC_TEMPLATE: SpecTemplate = {
   fontSize: 11,
   style: DEFAULT_STYLE,
   groupItems: false,
-  texts: {
-    paymentInstructions: "Molimo da uplatu izvršite u roku od 8 dana od prijema specifikacije. U svrsi uplate navedite ime i prezime korisnika i period.",
-    legalNote: "",
-    footer: "",
-    signatureLeft: "Sastavio",
-    signatureRight: "Odgovorno lice",
-    responsiblePerson: "",
-    qrCaption: "Skenirajte kod telefonom da vidite specifikaciju na mreži.",
-  },
+  texts: DEFAULT_TEXTS,
   shareDays: 60,
 };
 
@@ -159,7 +174,17 @@ export const PLACEHOLDERS: Array<{ token: string; label: string }> = [
   { token: "{ukupnoRSD}", label: "ukupno za uplatu (RSD)" },
   { token: "{ukupnoEUR}", label: "ukupno za uplatu (EUR)" },
   { token: "{ustanova}", label: "naziv ustanove" },
+  { token: "{podnaslov}", label: "podnaslov ustanove" },
+  { token: "{adresa}", label: "adresa ustanove" },
+  { token: "{mesto}", label: "mesto" },
+  { token: "{pib}", label: "PIB" },
+  { token: "{mb}", label: "matični broj" },
+  { token: "{telefon}", label: "telefon" },
+  { token: "{email}", label: "e-mail ustanove" },
+  { token: "{web}", label: "sajt" },
   { token: "{racun}", label: "tekući račun" },
+  { token: "{napomena}", label: "napomena iz specifikacije" },
+  { token: "{link}", label: "link za pregled na mreži" },
 ];
 
 export interface FillVars {
@@ -171,6 +196,16 @@ export interface FillVars {
   totalEUR?: string;
   facility?: string;
   account?: string;
+  subtitle?: string;
+  address?: string;
+  city?: string;
+  taxId?: string;
+  regNo?: string;
+  phone?: string;
+  email?: string;
+  web?: string;
+  note?: string;
+  link?: string;
 }
 
 /** Zamena polja ({period}, {korisnik}, {ukupnoRSD}...) u naslovima i tekstovima */
@@ -184,8 +219,32 @@ export function fillTitle(title: string, vars: FillVars) {
     ukupnoEUR: vars.totalEUR,
     ustanova: vars.facility,
     racun: vars.account,
+    podnaslov: vars.subtitle,
+    adresa: vars.address,
+    mesto: vars.city,
+    pib: vars.taxId,
+    mb: vars.regNo,
+    telefon: vars.phone,
+    email: vars.email,
+    web: vars.web,
+    napomena: vars.note,
+    link: vars.link,
   };
   return title.replace(/\{(\w+)\}/g, (all, name: string) => map[name] ?? all);
+}
+
+/**
+ * Tekst elementa: polja zamenjena; prazno ako je neko polje u njemu prazno
+ * (npr. "PIB {pib}" bez PIB-a se ne štampa).
+ */
+export function fillLine(text: string, vars: FillVars): string {
+  let missing = false;
+  const out = fillTitle(text, vars).trim();
+  for (const m of text.matchAll(/\{(\w+)\}/g)) {
+    const one = fillTitle(m[0], vars);
+    if (one === m[0] || !one.trim()) missing = true;
+  }
+  return missing ? "" : out;
 }
 
 export const isSectionOn = (t: SpecTemplate, key: SectionKey) => t.sections.some((s) => s.key === key && s.enabled);

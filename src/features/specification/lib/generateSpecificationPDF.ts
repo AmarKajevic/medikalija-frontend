@@ -11,7 +11,7 @@ import { loadImageAsBase64 } from "@shared/lib/loadImageAsBase64";
 import { getScript } from "@shared/lib/script";
 import { formatDay } from "@shared/lib/calendarDay";
 import { inScript } from "@shared/lib/pdfScript";
-import { DEFAULT_FACILITY, facilityContactLine } from "@entities/facility/facility";
+import { DEFAULT_FACILITY } from "@entities/facility/facility";
 import {
   DEFAULT_SPEC_TEMPLATE,
   DEFAULT_STYLE,
@@ -19,9 +19,12 @@ import {
   fillTitle,
   isCustomKey,
   layoutRows,
+  partsOf,
   type SectionKey,
   type SpecSection,
 } from "@entities/spec-template/specTemplate";
+import { partGroupOf, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
+import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows, type ResolvedColumn, type ResolvedLine } from "./specParts";
 import { fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
 
 export type { SpecDocument } from "./specDocument";
@@ -56,10 +59,9 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
   const m = specModel(params);
   const accent = t.accentColor;
   const fs = t.fontSize;
-  const vars = fillVarsOf(params, m.period, facility);
+  const vars = fillVarsOf(params, m.period, facility, params.shareUrl);
   const fill = (text: string) => fillTitle(text, vars).trim();
   const LINE_GAP = fs + 3; // visina jednog reda teksta
-  const colWidths = ["*", 70, 70];
   const striped = style.table === "striped";
 
   // Tabele po stilu: sve linije, samo vodoravne ili senčeni redovi bez linija
@@ -104,173 +106,198 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
     return { text, bold: true, color: accent, margin };
   };
 
-  const moneyRow = (r: MoneyRow, highlight = false) => {
-    const hl = highlight ? { fillColor: accent, color: "#ffffff" } : {};
-    return [
-      { text: r.label, bold: !!r.bold, ...hl },
-      { text: money.format(r.rsd), bold: !!r.bold, alignment: "center", ...hl },
-      { text: money.format(r.eur), bold: !!r.bold, alignment: "center", ...hl },
-    ];
-  };
-  // "RSD ili EUR" u jednoj ćeliji: porodica plaća u jednoj ili drugoj valuti
-  const moneyHeader = [
-    { text: "", ...headFill },
-    {
-      colSpan: 2,
-      ...headFill,
-      columns: [
-        { width: "*", text: "RSD", bold: true, alignment: "center", color: headColor },
-        { width: "auto", text: "ili", color: striped ? "#ffffff" : "#666" },
-        { width: "*", text: "EUR", bold: true, alignment: "center", color: headColor },
-      ],
-    },
-    {},
-  ];
+  const SIZE_PT: Record<PartSize, number> = { small: fs - 2, normal: fs, large: fs + 3 };
+  const inkOf = (c: PartColor, onBand = false) => (onBand ? "#ffffff" : c === "accent" ? accent : c === "muted" ? "#666666" : undefined);
+  const partsFor = (s: SpecSection) => partsOf(t, s);
 
-  const itemRow = (item: SpecDocItem) => [
-    // Cene analiza (cifre) su sitnije, da ne izgledaju veće od slova naziva
-    item.priceList ? { text: [{ text: item.formattedName }, { text: ` = ${item.priceList}`, fontSize: fs - 2 }] } : { text: item.formattedName },
-    { text: item.amountText ?? qtyFmt.format(item.amount), alignment: "center" },
-    { text: money.format(item.price), alignment: "center" },
-  ];
-  const itemsTable = (list: SpecDocItem[], total: number, grouped: boolean) => {
-    const body: unknown[] = [[head("NAZIV"), head("KOLIČINA", "center"), head("RSD", "center")]];
+  /** Redovi teksta dela (logo i QR kod na svom mestu) */
+  const lineNodes = (s: SpecSection, w: number, opts: { onBand?: boolean; skip?: (l: ResolvedLine) => boolean } = {}) =>
+    resolveLines(s.key, partsFor(s), vars)
+      .filter((l) => !opts.skip?.(l))
+      .map((l) => {
+        if (l.kind === "logo") {
+          if (!logoBase64) return null;
+          const h = { small: 40, normal: 60, large: 85 }[l.size];
+          return { image: logoBase64, fit: [Math.min(h * 3, w), h], alignment: s.align, margin: [0, 0, 0, 4] };
+        }
+        if (l.kind === "code") return qrNode(l.size, s.align);
+        const runs: unknown[] = [];
+        l.runs.forEach((r, i) => {
+          if (i > 0) runs.push({ text: " · ", color: opts.onBand ? "#ffffff" : "#888888", fontSize: SIZE_PT[r.size] });
+          runs.push({ text: r.text, fontSize: SIZE_PT[r.size], bold: r.bold, italics: r.italic, color: inkOf(r.color, opts.onBand), ...(r.key === "url" && vars.link ? { link: vars.link } : {}) });
+        });
+        return { text: runs, alignment: s.align, margin: [0, 0, 0, 1] };
+      })
+      .filter(Boolean) as unknown[];
+
+  const qrSize = { small: 64, normal: 84, large: 110 } as const;
+  const qrNode = (size: PartSize, align: string) => ({ qr: params.shareUrl ?? "", fit: qrSize[size], eccLevel: "M", foreground: "#000000", alignment: align, margin: [0, 0, 0, 4] });
+
+  const moneyRow = (r: MoneyRow, cols: ResolvedColumn[], highlight = false) => {
+    const hl = highlight ? { fillColor: accent, color: "#ffffff" } : {};
+    return cols.map((c) =>
+      c.key === "label"
+        ? { text: r.label, bold: !!r.bold, ...hl }
+        : { text: money.format(c.key === "rsd" ? r.rsd : r.eur), bold: !!r.bold, alignment: "center", ...hl }
+    );
+  };
+  // Zaglavlje tabele obračuna; "RSD ili EUR" u jednoj ćeliji kad su valute jedna do druge
+  const moneyHeader = (cols: ResolvedColumn[], or: string) => {
+    const cells: unknown[] = [];
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i]!;
+      const next = cols[i + 1];
+      const pair = or && c.key !== "label" && next && next.key !== "label";
+      if (pair) {
+        cells.push(
+          {
+            colSpan: 2,
+            ...headFill,
+            columns: [
+              { width: "*", text: c.label, bold: true, alignment: "center", color: headColor },
+              { width: "auto", text: or, color: striped ? "#ffffff" : "#666" },
+              { width: "*", text: next.label, bold: true, alignment: "center", color: headColor },
+            ],
+          },
+          {}
+        );
+        i++;
+      } else cells.push({ ...head(c.label, c.key === "label" ? "left" : "center") });
+    }
+    return cells;
+  };
+  const moneyTable = (s: SpecSection, rows: MoneyRow[], highlightKey?: string) => {
+    const parts = partsFor(s);
+    const cols = resolveColumns(s.key, parts, vars);
+    const list = resolveRows(s.key, parts, rows, vars);
+    const at = list.findIndex((r) => r.key === highlightKey);
+    return {
+      table: { widths: cols.map((c) => (c.key === "label" ? "*" : 70)), body: [moneyHeader(cols, orWord(parts)), ...list.map((r, i) => moneyRow(r, cols, i === at && style.total === "highlight"))] },
+      layout: tableLayout((i: number) => (i <= 1 || (at >= 0 && (i === at + 1 || i === at + 2)) ? 0.5 : 0.2)),
+    };
+  };
+
+  const itemsTable = (s: SpecSection, list: SpecDocItem[], total: number, grouped: boolean) => {
+    const parts = partsFor(s);
+    const cols = resolveColumns(s.key, parts, vars);
+    const cell = (item: SpecDocItem, key: string) =>
+      key === "name"
+        ? // Cene analiza (cifre) su sitnije, da ne izgledaju veće od slova naziva
+          item.priceList
+          ? { text: [{ text: item.formattedName }, { text: ` = ${item.priceList}`, fontSize: fs - 2 }] }
+          : { text: item.formattedName }
+        : key === "qty"
+          ? { text: item.amountText ?? qtyFmt.format(item.amount), alignment: "center" }
+          : { text: money.format(item.price), alignment: "center" };
+    const row = (item: SpecDocItem) => cols.map((c) => cell(item, c.key));
+    const body: unknown[] = [cols.map((c) => head(c.label, c.key === "name" ? "left" : "center"))];
     if (grouped) {
       for (const g of groupItems(list)) {
-        body.push([{ text: g.group, colSpan: 3, bold: true, fontSize: fs - 1, color: "#444", fillColor: striped ? "#e5e7eb" : "#f4f4f5" }, {}, {}]);
-        body.push(...g.items.map(itemRow));
+        body.push([{ text: g.group, colSpan: cols.length, bold: true, fontSize: fs - 1, color: "#444", fillColor: striped ? "#e5e7eb" : "#f4f4f5" }, ...cols.slice(1).map(() => ({}))]);
+        body.push(...g.items.map(row));
       }
-    } else body.push(...list.map(itemRow));
-    body.push([{ text: "" }, { text: "Ukupno", bold: true, alignment: "center" }, { text: money.format(total), bold: true, alignment: "center" }]);
-    return { table: { widths: colWidths, headerRows: 1, body }, layout: tableLayout(), margin: [0, 0, 0, 15] };
+    } else body.push(...list.map(row));
+    const totalPart = itemsTotalPart(parts);
+    if (totalPart) {
+      const priceAt = cols.findIndex((c) => c.key === "price");
+      const labelAt = priceAt > 0 ? priceAt - 1 : cols.length - 1 === priceAt ? 0 : cols.length - 1;
+      body.push(
+        cols.map((c, i) =>
+          i === priceAt
+            ? { text: money.format(total), bold: true, alignment: "center" }
+            : i === labelAt
+              ? { text: fillTitle(totalPart.text, vars), bold: totalPart.bold, alignment: c.key === "name" ? "left" : "center" }
+              : { text: "" }
+        )
+      );
+    }
+    return { table: { widths: cols.map((c) => (c.key === "name" ? "*" : 70)), headerRows: 1, body }, layout: tableLayout(), margin: [0, 0, 0, 15] };
   };
 
-  const contactLine = facilityContactLine(facility);
-
   type Builder = (s: SpecSection, w: number) => unknown[];
+  const titled = (s: SpecSection, w: number, margin?: number[]) => {
+    const title = fill(s.title);
+    return title ? [sectionTitle(title, w, margin)] : [];
+  };
   const sections: Record<SectionKey, Builder> = {
     header: (s, w) => {
-      const align = s.align;
       const band = style.header === "band";
-      const ink = band ? { color: "#ffffff" } : {};
-      const stack = [
-        logoBase64 ? { image: logoBase64, fit: [Math.min(170, w - 20), 60], alignment: align, margin: [0, 0, 0, 4] } : { text: facility.name, style: "facilityName", alignment: align, ...ink },
-        logoBase64 ? { text: facility.name, bold: true, fontSize: fs - 2, alignment: align, ...ink } : { text: facility.subtitle, fontSize: fs - 2, color: band ? "#ffffff" : "#555", alignment: align },
-        contactLine ? { text: contactLine, fontSize: fs - 3, color: band ? "#ffffff" : "#666", margin: [0, 2, 0, 0], alignment: align } : { text: "" },
-      ];
-      if (band)
-        return [{ table: { widths: ["*"], body: [[{ stack, fillColor: accent, margin: [8, 8, 8, 8] }]] }, layout: "noBorders", margin: [0, 0, 0, 10] }];
+      const stack = lineNodes(s, w - (band ? 16 : 0), { onBand: band });
+      if (!stack.length) return [];
+      if (band) return [{ table: { widths: ["*"], body: [[{ stack, fillColor: accent, margin: [8, 8, 8, 8] }]] }, layout: "noBorders", margin: [0, 0, 0, 10] }];
       return [
         { stack, margin: [0, 0, 0, 4] },
         // Linija u boji naglaska ispod zaglavlja
         style.header === "line" ? { canvas: [{ type: "line", x1: 0, y1: 0, x2: w, y2: 0, lineWidth: 1, lineColor: accent }], margin: [0, 0, 0, 8] } : { text: "", margin: [0, 0, 0, 6] },
       ];
     },
-    docInfo: (s) => {
+    docInfo: (s, w) => {
       const title = fill(s.title);
-      const line = (label: string, value: string, bold = false) => ({ text: [{ text: `${label}: `, color: "#555" }, { text: value, bold }], fontSize: fs - 1 });
-      return [
-        {
-          stack: [
-            ...(title ? [{ text: title, bold: true, fontSize: fs + 3, color: accent, margin: [0, 0, 0, 4] }] : []),
-            line("Period", m.period),
-            line("Datum izdavanja", vars.date ?? ""),
-            line("Za uplatu", `${vars.totalRSD} / ${vars.totalEUR}`, true),
-          ],
-          alignment: s.align,
-          margin: [0, 0, 0, 10],
-        },
-      ];
+      const lines = lineNodes(s, w);
+      if (!title && !lines.length) return [];
+      return [{ stack: [...(title ? [{ text: title, bold: true, fontSize: fs + 3, color: accent, margin: [0, 0, 0, 4] }] : []), ...lines], alignment: s.align, margin: [0, 0, 0, 10] }];
     },
-    patient: (s) => {
+    patient: (s, w) => {
       const title = fill(s.title);
+      const lines = lineNodes(s, w);
       return [
         ...(title ? [{ text: title, bold: true, fontSize: fs + 2, color: accent, alignment: s.align, margin: [0, 0, 0, 2] }] : []),
-        { text: params.patientName, style: "patientName", alignment: s.align, margin: [0, 0, 0, 12] },
+        ...(lines.length ? [{ stack: lines, margin: [0, 0, 0, 12] }] : []),
       ];
     },
     lodging: (s, w) => {
       if (!m.extraRows.length) return [];
       const title = fill(s.title);
-      return [
-        ...(title ? [sectionTitle(title, w, [0, 4, 0, 4])] : []),
-        { table: { widths: colWidths, body: [moneyHeader, ...m.extraRows.map((r) => moneyRow(r))] }, layout: tableLayout(), margin: [0, title ? 0 : 10, 0, 15] },
-      ];
+      return [...(title ? [sectionTitle(title, w, [0, 4, 0, 4])] : []), { ...moneyTable(s, m.extraRows), margin: [0, title ? 0 : 10, 0, 15] }];
     },
     physio: (s, w) => {
       if (!m.physioItems.length) return [];
-      const title = fill(s.title);
-      return [...(title ? [sectionTitle(title, w)] : []), itemsTable(m.physioItems, m.physioRSD, false)];
+      return [...titled(s, w), itemsTable(s, m.physioItems, m.physioRSD, false)];
     },
-    items: (s, w) => {
-      const title = fill(s.title);
-      return [...(title ? [sectionTitle(title, w)] : []), itemsTable(m.costItems, m.costsRSD, t.groupItems)];
-    },
-    totals: (s, w) => {
-      const title = fill(s.title);
-      const totalAt = 1 + m.finalRows.length;
-      return [
-        ...(title ? [sectionTitle(title, w, [0, 10, 0, 5])] : []),
-        {
-          table: { widths: colWidths, body: [moneyHeader, ...m.finalRows.map((r) => moneyRow(r)), moneyRow(m.grandTotal, style.total === "highlight")] },
-          layout: tableLayout((i: number) => (i === 0 || i === 1 || i === totalAt || i === totalAt + 1 ? 0.5 : 0.2)),
-          margin: [0, 0, 0, 15],
-        },
-      ];
-    },
+    items: (s, w) => [...titled(s, w), itemsTable(s, m.costItems, m.costsRSD, t.groupItems)],
+    totals: (s, w) => [...titled(s, w, [0, 10, 0, 5]), { ...moneyTable(s, [...m.finalRows, m.grandTotal], "grand"), margin: [0, 0, 0, 15] }],
     note: (s, w) => {
-      const text = (params.note ?? "").trim();
-      if (!text) return [];
-      const title = fill(s.title);
-      return [{ stack: [...(title ? [sectionTitle(title, w, [0, 5, 0, 3])] : []), { text, fontSize: fs - 1 }], alignment: s.align, margin: [0, 0, 0, 10] }];
+      const lines = lineNodes(s, w);
+      if (!lines.length || !vars.note) return [];
+      return [{ stack: [...titled(s, w, [0, 5, 0, 3]), ...lines], alignment: s.align, margin: [0, 0, 0, 10] }];
     },
     payment: (s, w) => {
-      const lines = [
-        facility.bankAccount ? { text: [{ text: "Tekući račun: ", color: "#555" }, { text: facility.bankAccount, bold: true }, { text: ` · ${facility.name}`, color: "#555" }] } : null,
-        t.texts.paymentInstructions ? { text: t.texts.paymentInstructions, margin: [0, 2, 0, 0] } : null,
-        t.texts.legalNote ? { text: t.texts.legalNote, italics: true, color: "#555", margin: [0, 2, 0, 0] } : null,
-      ].filter(Boolean);
+      const lines = lineNodes(s, w);
       if (!lines.length) return [];
-      const title = fill(s.title);
-      return [{ stack: [...(title ? [sectionTitle(title, w, [0, 0, 0, 3])] : []), ...lines], fontSize: fs - 1, alignment: s.align, margin: [0, 4, 0, 12] }];
+      return [{ stack: [...titled(s, w, [0, 0, 0, 3]), ...lines], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
     qr: (s, w) => {
       if (!params.shareUrl) return [];
-      const title = fill(s.title);
-      const caption = [
-        ...(title ? [{ text: title, bold: true, color: accent }] : []),
-        ...(t.texts.qrCaption ? [{ text: t.texts.qrCaption, fontSize: fs - 2, margin: [0, 2, 0, 0] }] : []),
-        { text: params.shareUrl, fontSize: fs - 4, color: "#666", margin: [0, 4, 0, 0], link: params.shareUrl },
-      ];
-      // Usko mesto: kod iznad teksta
-      if (w < 260)
-        return [{ unbreakable: true, stack: [{ qr: params.shareUrl, fit: 84, eccLevel: "M", foreground: "#000000", alignment: s.align }, ...caption], alignment: s.align, margin: [0, 4, 0, 12] }];
-      return [
-        {
-          unbreakable: true,
-          columns: [
-            { qr: params.shareUrl, fit: 84, eccLevel: "M", foreground: "#000000", width: 92 },
-            { width: "*", stack: caption, margin: [8, 6, 0, 0] },
-          ],
-          columnGap: 4,
-          margin: [0, 4, 0, 12],
-        },
-      ];
+      const lines = resolveLines(s.key, partsFor(s), vars);
+      const codeAt = lines.findIndex((l) => l.kind === "code");
+      const code = lines[codeAt];
+      const rest = lineNodes(s, w - 100, { skip: (l) => l.kind === "code" });
+      const caption = [...titled(s, w, [0, 0, 0, 2]), ...rest];
+      // Široko mesto i kod prvi ili poslednji: kod levo ili desno od teksta; inače jedno ispod drugog
+      if (code && code.kind === "code" && w >= 260 && (codeAt === 0 || codeAt === lines.length - 1) && rest.length) {
+        const codeCol = { ...qrNode(code.size, "left"), width: qrSize[code.size] + 8 };
+        const textCol = { width: "*", stack: caption, margin: codeAt === 0 ? [8, 6, 0, 0] : [0, 6, 8, 0] };
+        return [{ unbreakable: true, columns: codeAt === 0 ? [codeCol, textCol] : [textCol, codeCol], columnGap: 4, margin: [0, 4, 0, 12] }];
+      }
+      return [{ unbreakable: true, stack: [...titled(s, w, [0, 0, 0, 2]), ...lineNodes(s, w)], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
-    signatures: (_s, w) => {
-      const lineW = Math.max(60, Math.min(180, (w - 40) / 2));
-      const sig = (label: string, name = "") => ({
-        width: "*",
-        stack: [
-          { canvas: [{ type: "line", x1: 0, y1: 0, x2: lineW, y2: 0, lineWidth: 0.5, lineColor: "#555" }], margin: [0, 28, 0, 2] },
-          { text: label, fontSize: fs - 2, color: "#555" },
-          ...(name ? [{ text: name, fontSize: fs - 2 }] : []),
-        ],
-      });
-      const left = t.texts.signatureLeft;
-      const right = t.texts.signatureRight;
-      if (!left && !right) return [];
-      return [{ unbreakable: true, columns: [left ? sig(left) : { width: "*", text: "" }, right ? sig(right, t.texts.responsiblePerson) : { width: "*", text: "" }], columnGap: 40, margin: [0, 10, 0, 10] }];
+    signatures: (s, w) => {
+      const sigs = partsFor(s).filter((p) => p.enabled && partGroupOf(s.key, p.key) === "signature" && fill(p.text));
+      if (!sigs.length) return [];
+      const gap = 30;
+      const lineW = Math.max(60, Math.min(180, (w - gap * (sigs.length - 1)) / sigs.length));
+      const sig = (p: SpecPart) => {
+        const [label, ...names] = fill(p.text).split("\n");
+        return {
+          width: "*",
+          stack: [
+            { canvas: [{ type: "line", x1: 0, y1: 0, x2: lineW, y2: 0, lineWidth: 0.5, lineColor: "#555" }], margin: [0, 28, 0, 2] },
+            { text: label, fontSize: SIZE_PT[p.size] - 2, color: inkOf(p.color) ?? "#555", bold: p.bold, italics: p.italic },
+            ...names.filter((n) => n.trim()).map((n) => ({ text: n.trim(), fontSize: SIZE_PT[p.size] - 2 })),
+          ],
+        };
+      };
+      return [{ unbreakable: true, columns: sigs.map(sig), columnGap: gap, margin: [0, 10, 0, 10] }];
     },
   };
 
