@@ -112,7 +112,7 @@ describe("PDF specifikacije po šablonu", () => {
     expect(t.indexOf("Troškovi (25.09.2026. – 24.10.2026.)")).toBeLessThan(t.indexOf("Uplata"));
     expect(t).not.toContain("Napomena uprave");
     expect(t).not.toContain("Test dom"); // zaglavlje nije u šablonu
-    expect(t).toContain("160-123-45");
+    expect(t.some((x) => x.includes("160-123-45"))).toBe(true);
     expect(t).toContain("Nije u sistemu PDV-a.");
   });
 
@@ -156,6 +156,51 @@ describe("PDF specifikacije po šablonu", () => {
     expect(t).toContain("OBRAČUN");
     // Istaknut red za uplatu: puna boja naglaska
     expect(JSON.stringify(doc.content)).toContain(`"fillColor":"${DEFAULT_SPEC_TEMPLATE.accentColor}","color":"#ffffff"`);
+  });
+
+  it("elementi delova: redosled, sakrivanje, tekst; kolone i redovi tabela po šablonu", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    const { defaultParts } = await import("@entities/spec-template/parts");
+    const reorder = (key: string, order: string[], patch: Record<string, Record<string, unknown>> = {}) => {
+      const parts = defaultParts(key).map((p) => ({ ...p, ...(patch[p.key] ?? {}) }));
+      return [...order.map((k) => parts.find((p) => p.key === k)!), ...parts.filter((p) => !order.includes(p.key))];
+    };
+    const sec = (key: string, parts: ReturnType<typeof reorder>) => ({ key: key as "header", enabled: true, title: "", width: "full" as const, align: "left" as const, parts });
+    const template = {
+      ...DEFAULT_SPEC_TEMPLATE,
+      sections: [
+        sec("header", [
+          ...reorder("header", ["pib", "name"], { subtitle: { enabled: false }, name: { text: "DOM {ustanova}" }, pib: { inline: false } }),
+          { key: "line-abc", enabled: true, text: "Žiro: {racun}", size: "small" as const, bold: false, italic: false, color: "default" as const, inline: false },
+        ]),
+        sec("items", reorder("items", ["price", "name"], { qty: { enabled: false }, price: { text: "IZNOS" }, total: { text: "Svega" } })),
+        sec("totals", reorder("totals", ["grand", "costs"], { grand: { text: "ZA UPLATU" }, debt: { enabled: false } })),
+      ],
+    };
+    const doc = buildSpecificationDoc({ ...base, facility: { name: "Test dom", bankAccount: "160-123-45", logo: "", taxId: "999", subtitle: "Podnaslov" } as never, template });
+    const t = texts(doc.content);
+    expect(t.indexOf("PIB 999")).toBeLessThan(t.indexOf("DOM Test dom"));
+    expect(t).not.toContain("Podnaslov");
+    expect(t).toContain("Žiro: 160-123-45");
+    // Stavke: iznos pa naziv, bez količine, "Svega" ispred iznosa
+    expect(t.indexOf("IZNOS")).toBeLessThan(t.indexOf("NAZIV"));
+    expect(t).not.toContain("KOLIČINA");
+    expect(t).toContain("Svega");
+    // Obračun: prvo ukupno, pa specifikacija troškova
+    expect(t.indexOf("ZA UPLATU")).toBeLessThan(t.indexOf("Specifikacija troškova"));
+  });
+
+  it("logo je element zaglavlja: štampa se na svom mestu i može se sakriti", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    const logo = "data:image/png;base64,AAAA";
+    expect(JSON.stringify(buildSpecificationDoc(base, logo).content)).toContain(logo);
+    const hidden = {
+      ...DEFAULT_SPEC_TEMPLATE,
+      sections: DEFAULT_SPEC_TEMPLATE.sections.map((s) => (s.key === "header" ? { ...s, parts: s.parts!.map((p) => (p.key === "logo" ? { ...p, enabled: false } : p)) } : s)),
+    };
+    expect(JSON.stringify(buildSpecificationDoc({ ...base, template: hidden }, logo).content)).not.toContain(logo);
   });
 
   it("ćirilica: link ispod QR koda ostaje latinicom", async () => {

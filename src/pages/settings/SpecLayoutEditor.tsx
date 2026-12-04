@@ -18,6 +18,8 @@ import {
 import Field from "@shared/ui/form/Field";
 import { Checkbox, Input, Textarea } from "@shared/ui/form/controls";
 import Button from "@shared/ui/button/Button";
+import { defaultParts } from "@entities/spec-template/parts";
+import SpecPartsEditor from "./SpecPartsEditor";
 import {
   CUSTOM_META,
   MAX_CUSTOM,
@@ -365,6 +367,10 @@ function SectionPanel({
         <Field label="Naslov" htmlFor={`${id}-title`} hint={custom ? undefined : "Prazno = bez naslova."}>
           <Input id={`${id}-title`} aria-label={`Naslov: ${label}`} value={s.title} maxLength={120} placeholder={meta?.titlePlaceholder ?? "bez naslova"} onChange={(e) => onPatch({ title: e.target.value })} />
         </Field>
+      )}
+
+      {!custom && (
+        <SpecPartsEditor section={s.key} sectionLabel={label} parts={s.parts?.length ? s.parts : defaultParts(s.key)} onChange={(parts) => onPatch({ parts })} />
       )}
 
       {custom && kind === "text" && (

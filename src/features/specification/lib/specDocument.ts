@@ -54,6 +54,8 @@ export interface SpecDocument {
 }
 
 export interface MoneyRow {
+  /** Element šablona (debt, lodging, early, sum, physio, costs, grand) */
+  key?: string;
   label: string;
   rsd: number;
   eur: number;
@@ -100,23 +102,23 @@ export function specModel(doc: SpecDocument) {
 
   // Prva tabela: dug, smeštaj i vanstandardni period smeštaja — samo uključeni
   const extraRows: MoneyRow[] = [
-    ...(includeDebt ? [{ label: "Dug iz prethodnog perioda", rsd: debtRSD, eur: debtEUR }] : []),
-    ...(includeLodging ? [{ label: `Smeštaj za period ${nextPeriodLabel}`, rsd: lodgingRSD, eur: lodgingEUR }] : []),
-    ...(includeEarlyLodging ? [{ label: earlyLabel, rsd: earlyLodgingRSD, eur: earlyLodgingEUR }] : []),
+    ...(includeDebt ? [{ key: "debt", label: "Dug iz prethodnog perioda", rsd: debtRSD, eur: debtEUR }] : []),
+    ...(includeLodging ? [{ key: "lodging", label: `Smeštaj za period ${nextPeriodLabel}`, rsd: lodgingRSD, eur: lodgingEUR }] : []),
+    ...(includeEarlyLodging ? [{ key: "early", label: earlyLabel, rsd: earlyLodgingRSD, eur: earlyLodgingEUR }] : []),
   ];
   const extraRSD = extraRows.reduce((s, r) => s + r.rsd, 0);
   const extraEUR = extraRows.reduce((s, r) => s + r.eur, 0);
-  if (extraRows.length > 1) extraRows.push({ label: "UKUPNO", rsd: extraRSD, eur: extraEUR, bold: true });
+  if (extraRows.length > 1) extraRows.push({ key: "sum", label: "UKUPNO", rsd: extraRSD, eur: extraEUR, bold: true });
 
   // Konačan obračun: smeštaj, fizikalna terapija, specifikacija troškova, dug, ukupno
   const finalRows: MoneyRow[] = [
-    ...(includeLodging ? [{ label: "Smeštaj", rsd: lodgingRSD, eur: lodgingEUR }] : []),
-    ...(includeEarlyLodging ? [{ label: earlyTitle || "Vanstandardni smeštaj", rsd: earlyLodgingRSD, eur: earlyLodgingEUR }] : []),
-    ...(physioItems.length > 0 ? [{ label: "Vanredna fizikalna terapija", rsd: physioRSD, eur: physioEUR }] : []),
-    { label: "Specifikacija troškova", rsd: costsRSD, eur: costsEUR },
-    ...(includeDebt ? [{ label: "Dug iz prethodnog perioda", rsd: debtRSD, eur: debtEUR }] : []),
+    ...(includeLodging ? [{ key: "lodging", label: "Smeštaj", rsd: lodgingRSD, eur: lodgingEUR }] : []),
+    ...(includeEarlyLodging ? [{ key: "early", label: earlyTitle || "Vanstandardni smeštaj", rsd: earlyLodgingRSD, eur: earlyLodgingEUR }] : []),
+    ...(physioItems.length > 0 ? [{ key: "physio", label: "Vanredna fizikalna terapija", rsd: physioRSD, eur: physioEUR }] : []),
+    { key: "costs", label: "Specifikacija troškova", rsd: costsRSD, eur: costsEUR },
+    ...(includeDebt ? [{ key: "debt", label: "Dug iz prethodnog perioda", rsd: debtRSD, eur: debtEUR }] : []),
   ];
-  const grandTotal: MoneyRow = { label: "Račun za naplatu (ukupno)", rsd: totalRSD, eur: totalEUR, bold: true };
+  const grandTotal: MoneyRow = { key: "grand", label: "Račun za naplatu (ukupno)", rsd: totalRSD, eur: totalEUR, bold: true };
 
   return { period, physioItems, costItems, physioRSD, costsRSD, extraRows, finalRows, grandTotal };
 }
@@ -147,7 +149,7 @@ export function todayLabel(d = new Date()): string {
 const fmt2 = new Intl.NumberFormat("sr-Latn-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Vrednosti polja za zamenu ({korisnik}, {ukupnoRSD}...) — iste za PDF i pregled na mreži */
-export function fillVarsOf(doc: SpecDocument, period: string, facility: Pick<Facility, "name" | "bankAccount">): FillVars {
+export function fillVarsOf(doc: SpecDocument, period: string, facility: Partial<Facility>, link?: string): FillVars {
   return {
     period,
     nextPeriod: doc.nextPeriodLabel,
@@ -155,7 +157,17 @@ export function fillVarsOf(doc: SpecDocument, period: string, facility: Pick<Fac
     date: todayLabel(),
     totalRSD: `${fmt2.format(Number(doc.totalRSD) || 0)} RSD`,
     totalEUR: `${fmt2.format(Number(doc.totalEUR) || 0)} €`,
-    facility: facility.name,
-    account: facility.bankAccount,
+    facility: facility.name ?? "",
+    account: facility.bankAccount ?? "",
+    subtitle: facility.subtitle ?? "",
+    address: facility.address ?? "",
+    city: facility.city ?? "",
+    taxId: facility.taxId ?? "",
+    regNo: facility.registrationNumber ?? "",
+    phone: facility.phone ?? "",
+    email: facility.email ?? "",
+    web: facility.website ?? "",
+    note: (doc.note ?? "").trim(),
+    link: link ?? "",
   };
 }

@@ -86,6 +86,29 @@ describe("SpecTemplateEditor", () => {
     expect(sent.sections[0]).toMatchObject({ key: "header", width: "half" });
   });
 
+  it("elementi zaglavlja: tekst, sakrivanje i redosled idu u šablon", async () => {
+    api.put.mockImplementation(async (_url: string, body: object) => ({ data: { template: body } }));
+    const { user } = renderWithProviders(<SpecTemplateEditor />);
+    await screen.findByRole("list", { name: "Delovi specifikacije redom" });
+    await user.click(tile(SECTION_META.header.short));
+    await user.click(screen.getByRole("checkbox", { name: "Prikaži: Podnaslov" }));
+    await user.click(screen.getByRole("button", { name: "Element gore: Naziv ustanove" }));
+    await user.click(screen.getByRole("button", { name: /^Naziv ustanove/ }));
+    const text = screen.getByLabelText("Tekst");
+    await user.clear(text);
+    await user.type(text, "DOM ");
+    await user.click(screen.getByRole("button", { name: "{ustanova}" }));
+    await user.click(screen.getByRole("button", { name: "Dodaj: Red teksta" }));
+
+    await user.click(screen.getByRole("button", { name: "Sačuvaj šablon" }));
+    const sent = api.put.mock.calls[0]![1] as typeof DEFAULT_SPEC_TEMPLATE;
+    const parts = sent.sections.find((s) => s.key === "header")!.parts!;
+    expect(parts.map((p) => p.key).slice(0, 2)).toEqual(["name", "logo"]);
+    expect(parts.find((p) => p.key === "name")!.text).toBe("DOM {ustanova}");
+    expect(parts.find((p) => p.key === "subtitle")!.enabled).toBe(false);
+    expect(parts[parts.length - 1]!.key).toMatch(/^line-/);
+  });
+
   it("gotov šablon menja raspored i stil posle potvrde", async () => {
     const { user } = renderWithProviders(<SpecTemplateEditor />);
     await screen.findByRole("list", { name: "Delovi specifikacije redom" });

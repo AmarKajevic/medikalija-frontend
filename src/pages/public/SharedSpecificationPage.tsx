@@ -7,7 +7,7 @@ import { PageLoader } from "@shared/ui/feedback/Spinner";
 import { getErrorMessage, notify } from "@shared/lib/notify";
 import { formatDay } from "@shared/lib/calendarDay";
 import { formatEUR, formatRSD, formatQty } from "@shared/lib/format";
-import { DEFAULT_FACILITY, facilityContactLine, useFacility } from "@entities/facility/facility";
+import { DEFAULT_FACILITY, useFacility } from "@entities/facility/facility";
 import {
   DEFAULT_SPEC_TEMPLATE,
   DEFAULT_STYLE,
@@ -15,14 +15,20 @@ import {
   isCustomKey,
   isSectionOn,
   layoutRows,
+  partsOf,
+  type FillVars,
   type SectionKey,
   type SpecSection,
 } from "@entities/spec-template/specTemplate";
+import type { PartSize, SpecPart } from "@entities/spec-template/parts";
+import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows } from "@features/specification/lib/specParts";
 import { fetchSharedSpec } from "@features/specification/lib/share";
 import { fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem } from "@features/specification/lib/specDocument";
 
 // Širina dela na većem ekranu (na telefonu su svi delovi jedan ispod drugog)
 const SPAN = { full: "sm:col-span-6", twoThirds: "sm:col-span-4", half: "sm:col-span-3", third: "sm:col-span-2" } as const;
+const RUN_SIZE: Record<PartSize, string> = { small: "text-sm", normal: "text-base", large: "text-xl" };
+const LOGO_H: Record<PartSize, string> = { small: "h-9", normal: "h-12", large: "h-16" };
 const TEXT_ALIGN = { left: "text-left", center: "text-center", right: "sm:text-right" } as const;
 
 // Javni pregled specifikacije (QR kod u PDF-u / link iz mejla), bez prijave.
@@ -66,7 +72,6 @@ export default function SharedSpecificationPage() {
   const titleOf = (key: SectionKey) => fill(t.sections.find((s) => s.key === key)?.title ?? "");
   const accent = t.accentColor;
   const style = { ...DEFAULT_STYLE, ...t.style };
-  const contact = facilityContactLine(facility);
 
   const download = async () => {
     setDownloading(true);
@@ -86,71 +91,92 @@ export default function SharedSpecificationPage() {
   };
 
   const band = style.header === "band";
+  const vlink = { ...vars, link: window.location.href };
+  const partsFor = (s: SpecSection) => partsOf(t, s);
+
+  /** Redovi teksta dela redom (logo na svom mestu; QR kod se na mreži ne prikazuje) */
+  const lines = (s: SpecSection, onBand = false) =>
+    resolveLines(s.key, partsFor(s), vlink).map((l, i) => {
+      if (l.kind === "code") return null;
+      if (l.kind === "logo")
+        return facility.logo ? (
+          <img key={i} src={facility.logo} alt="" className={`mb-2 object-contain ${LOGO_H[l.size]} max-w-[220px] ${s.align === "center" ? "mx-auto" : s.align === "right" ? "sm:ml-auto" : ""}`} />
+        ) : null;
+      const Tag = s.key === "patient" && l.runs.some((r) => r.key === "name") ? "h1" : "p";
+      return (
+        <Tag key={i} className="whitespace-pre-line">
+          {l.runs.map((r, j) => (
+            <span key={r.key}>
+              {j > 0 && <span className={onBand ? "opacity-80" : "text-gray-400"}> · </span>}
+              <span
+                className={`${RUN_SIZE[r.size]} ${r.bold ? "font-semibold" : ""} ${r.italic ? "italic" : ""} ${onBand ? "" : r.color === "muted" ? "text-gray-500 dark:text-gray-400" : r.color === "accent" ? "" : "text-gray-900 dark:text-white"}`}
+                style={!onBand && r.color === "accent" ? { color: accent } : undefined}
+              >
+                {r.text}
+              </span>
+            </span>
+          ))}
+        </Tag>
+      );
+    });
+
   const blocks: Partial<Record<SectionKey, (s: SpecSection) => React.ReactNode>> = {
     header: (s) => (
       <div className={`${TEXT_ALIGN[s.align]} ${band ? "rounded-xl p-4 text-white" : style.header === "line" ? "border-b-2 pb-3" : ""}`} style={band ? { backgroundColor: accent } : { borderColor: accent }}>
-        {facility.logo && <img src={facility.logo} alt="" className={`mb-2 h-12 max-w-[200px] object-contain ${s.align === "center" ? "mx-auto" : s.align === "right" ? "sm:ml-auto" : ""}`} />}
-        <p className={`font-semibold ${band ? "" : "text-gray-900 dark:text-white"}`}>{facility.name}</p>
-        {facility.subtitle && <p className={`text-xs ${band ? "opacity-90" : "text-gray-500"}`}>{facility.subtitle}</p>}
-        {contact && <p className={`mt-1 text-xs ${band ? "opacity-90" : "text-gray-500"}`}>{contact}</p>}
+        {lines(s, band)}
       </div>
     ),
     docInfo: (s) => (
-      <div className={`text-sm ${TEXT_ALIGN[s.align]}`}>
+      <div className={TEXT_ALIGN[s.align]}>
         {fill(s.title) && <p className="text-lg font-bold" style={{ color: accent }}>{fill(s.title)}</p>}
-        <p className="text-gray-600 dark:text-gray-400">Period: <span className="text-gray-900 dark:text-white">{m.period}</span></p>
-        <p className="text-gray-600 dark:text-gray-400">Za uplatu: <span className="font-semibold text-gray-900 dark:text-white">{vars.totalRSD} / {vars.totalEUR}</span></p>
+        {lines(s)}
       </div>
     ),
     patient: (s) => (
       <div className={TEXT_ALIGN[s.align]}>
-        {titleOf("patient") && <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: accent }}>{titleOf("patient")}</p>}
-        <h1 className="text-xl font-bold text-gray-900 dark:text-white">{doc.patientName}</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Period: {m.period}</p>
+        {fill(s.title) && <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: accent }}>{fill(s.title)}</p>}
+        {lines(s)}
       </div>
     ),
-    lodging: () => m.extraRows.length > 0 && (
+    lodging: (s) => m.extraRows.length > 0 && (
       <div>
         <Title k="lodging" />
-        <MoneyTable rows={m.extraRows} />
+        <MoneyTable section={s.key} parts={partsFor(s)} rows={m.extraRows} vars={vlink} />
       </div>
     ),
-    physio: () => m.physioItems.length > 0 && (
+    physio: (s) => m.physioItems.length > 0 && (
       <div>
         <Title k="physio" />
-        <ItemsTable items={m.physioItems} total={m.physioRSD} grouped={false} />
+        <ItemsTable section={s.key} parts={partsFor(s)} vars={vlink} items={m.physioItems} total={m.physioRSD} grouped={false} />
       </div>
     ),
-    items: () => (
+    items: (s) => (
       <div>
         <Title k="items" />
-        <ItemsTable items={m.costItems} total={m.costsRSD} grouped={t.groupItems} />
+        <ItemsTable section={s.key} parts={partsFor(s)} vars={vlink} items={m.costItems} total={m.costsRSD} grouped={t.groupItems} />
       </div>
     ),
-    totals: () => (
+    totals: (s) => (
       <div>
         <Title k="totals" />
-        <MoneyTable rows={[...m.finalRows, m.grandTotal]} />
+        <MoneyTable section={s.key} parts={partsFor(s)} rows={[...m.finalRows, m.grandTotal]} vars={vlink} />
       </div>
     ),
-    note: (s) => doc.note?.trim() && (
+    note: (s) => vars.note && (
       <div className={TEXT_ALIGN[s.align]}>
         <Title k="note" />
-        <p className="whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">{doc.note}</p>
+        {lines(s)}
       </div>
     ),
-    payment: (s) => (facility.bankAccount || t.texts.paymentInstructions || t.texts.legalNote) && (
-      <div className={`rounded-xl bg-gray-50 p-4 text-sm dark:bg-white/[0.03] ${TEXT_ALIGN[s.align]}`}>
-        <Title k="payment" />
-        {facility.bankAccount && (
-          <p className="text-gray-700 dark:text-gray-300">
-            Tekući račun: <span className="font-semibold tabular-nums text-gray-900 dark:text-white">{facility.bankAccount}</span> · {facility.name}
-          </p>
-        )}
-        {t.texts.paymentInstructions && <p className="mt-1 text-gray-600 dark:text-gray-400">{t.texts.paymentInstructions}</p>}
-        {t.texts.legalNote && <p className="mt-1 italic text-gray-500">{t.texts.legalNote}</p>}
-      </div>
-    ),
+    payment: (s) => {
+      const content = lines(s).filter(Boolean);
+      return content.length > 0 && (
+        <div className={`rounded-xl bg-gray-50 p-4 dark:bg-white/[0.03] ${TEXT_ALIGN[s.align]}`}>
+          <Title k="payment" />
+          <div className="space-y-1">{content}</div>
+        </div>
+      );
+    },
   };
 
   // Dodatna polja: tekst sa poljima za zamenu, razmak (samo na većem ekranu) i linija
@@ -206,23 +232,33 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function MoneyTable({ rows }: { rows: MoneyRow[] }) {
+function MoneyTable({ section, parts, rows, vars }: { section: string; parts: SpecPart[]; rows: MoneyRow[]; vars: FillVars }) {
+  const cols = resolveColumns(section, parts, vars);
+  const or = orWord(parts);
+  const list = resolveRows(section, parts, rows, vars);
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-xs text-gray-500 dark:bg-white/[0.03]">
           <tr>
-            <th className="px-3 py-2 text-left font-medium"><span className="sr-only">Stavka</span></th>
-            <th className="px-3 py-2 text-right font-medium">RSD</th>
-            <th className="px-3 py-2 text-right font-medium">EUR</th>
+            {cols.map((c, i) => (
+              <th key={c.key} className={`px-3 py-2 font-medium ${c.key === "label" ? "text-left" : "text-right"}`}>
+                {c.key === "label" ? c.label || <span className="sr-only">Stavka</span> : c.label}
+                {or && c.key !== "label" && cols[i + 1] && cols[i + 1]!.key !== "label" && <span className="ml-1 font-normal text-gray-400">{or}</span>}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {list.map((r, i) => (
             <tr key={i} className={`border-t border-gray-100 dark:border-gray-800 ${r.bold ? "font-semibold text-gray-900 dark:text-white" : "text-gray-700 dark:text-gray-300"}`}>
-              <td className="px-3 py-2">{r.label}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatRSD(r.rsd)}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatEUR(r.eur)}</td>
+              {cols.map((c) =>
+                c.key === "label" ? (
+                  <td key={c.key} className="px-3 py-2">{r.label}</td>
+                ) : (
+                  <td key={c.key} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{c.key === "rsd" ? formatRSD(r.rsd) : formatEUR(r.eur)}</td>
+                )
+              )}
             </tr>
           ))}
         </tbody>
@@ -231,15 +267,24 @@ function MoneyTable({ rows }: { rows: MoneyRow[] }) {
   );
 }
 
-function ItemsTable({ items, total, grouped }: { items: SpecDocItem[]; total: number; grouped: boolean }) {
-  const row = (item: SpecDocItem, i: number, prefix = "") => (
-    <tr key={`${prefix}${i}`} className="border-t border-gray-100 text-gray-700 dark:border-gray-800 dark:text-gray-300">
-      <td className="px-3 py-2">
+function ItemsTable({ section, parts, vars, items, total, grouped }: { section: string; parts: SpecPart[]; vars: FillVars; items: SpecDocItem[]; total: number; grouped: boolean }) {
+  const cols = resolveColumns(section, parts, vars);
+  const totalPart = itemsTotalPart(parts);
+  const priceAt = cols.findIndex((c) => c.key === "price");
+  const cell = (item: SpecDocItem, key: string) =>
+    key === "name" ? (
+      <td key={key} className="px-3 py-2">
         {item.formattedName}
         {item.priceList && <span className="text-xs text-gray-500"> = {item.priceList}</span>}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums">{item.amountText ?? formatQty(item.amount)}</td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatRSD(item.price)}</td>
+    ) : key === "qty" ? (
+      <td key={key} className="whitespace-nowrap px-3 py-2 text-center tabular-nums">{item.amountText ?? formatQty(item.amount)}</td>
+    ) : (
+      <td key={key} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatRSD(item.price)}</td>
+    );
+  const row = (item: SpecDocItem, i: number, prefix = "") => (
+    <tr key={`${prefix}${i}`} className="border-t border-gray-100 text-gray-700 dark:border-gray-800 dark:text-gray-300">
+      {cols.map((c) => cell(item, c.key))}
     </tr>
   );
   return (
@@ -247,24 +292,29 @@ function ItemsTable({ items, total, grouped }: { items: SpecDocItem[]; total: nu
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-xs text-gray-500 dark:bg-white/[0.03]">
           <tr>
-            <th className="px-3 py-2 text-left font-medium">Naziv</th>
-            <th className="px-3 py-2 text-center font-medium">Količina</th>
-            <th className="px-3 py-2 text-right font-medium">Iznos</th>
+            {cols.map((c) => (
+              <th key={c.key} className={`px-3 py-2 font-medium ${c.key === "name" ? "text-left" : c.key === "qty" ? "text-center" : "text-right"}`}>{c.label}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {grouped
             ? groupItems(items).flatMap((g) => [
                 <tr key={`g-${g.group}`} className="border-t border-gray-100 bg-gray-50/70 dark:border-gray-800 dark:bg-white/[0.02]">
-                  <td colSpan={3} className="px-3 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400">{g.group}</td>
+                  <td colSpan={cols.length} className="px-3 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400">{g.group}</td>
                 </tr>,
                 ...g.items.map((item, i) => row(item, i, `${g.group}-`)),
               ])
             : items.map((item, i) => row(item, i))}
-          <tr className="border-t border-gray-200 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
-            <td className="px-3 py-2" colSpan={2}>Ukupno</td>
-            <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatRSD(total)}</td>
-          </tr>
+          {totalPart && (
+            <tr className="border-t border-gray-200 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
+              {cols.map((c, i) => (
+                <td key={c.key} className={`px-3 py-2 ${i === priceAt ? "whitespace-nowrap text-right tabular-nums" : ""}`}>
+                  {i === priceAt ? formatRSD(total) : i === (priceAt > 0 ? priceAt - 1 : 0) ? fillTitle(totalPart.text, vars) : ""}
+                </td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

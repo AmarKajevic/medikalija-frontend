@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { LuEye, LuLayoutList, LuLayoutTemplate, LuPalette, LuQrCode, LuRotateCcw, LuType } from "react-icons/lu";
 import { Card, CardBody, CardFooter, CardHeader } from "@shared/ui/card/Card";
 import Field from "@shared/ui/form/Field";
-import { Checkbox, Input, Select, Textarea } from "@shared/ui/form/controls";
+import { Checkbox, Input, Select } from "@shared/ui/form/controls";
 import Button from "@shared/ui/button/Button";
 import { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import { PageLoader } from "@shared/ui/feedback/Spinner";
@@ -42,14 +42,8 @@ const STYLE_FIELDS: Array<{ key: keyof SpecStyle; label: string; options: Array<
   { key: "titles", label: "Naslovi delova", options: [["plain", "Obični"], ["caps", "VELIKA SLOVA"], ["underline", "Podvučeni"]] },
 ];
 
-const TEXT_FIELDS: Array<{ key: keyof SpecTemplateTexts; label: string; hint?: string; placeholder?: string; multiline?: boolean; max: number }> = [
-  { key: "paymentInstructions", label: "Uputstvo za uplatu", hint: "Deo „Podaci za uplatu”, ispod tekućeg računa.", multiline: true, max: 600 },
-  { key: "legalNote", label: "Pravna napomena", placeholder: "npr. Ustanova nije u sistemu PDV-a.", max: 400 },
-  { key: "footer", label: "Podnožje svake strane", hint: "Prazno = „Uplata na račun: …” iz podataka ustanove.", max: 200 },
-  { key: "signatureLeft", label: "Potpis levo", placeholder: "npr. Sastavio", max: 60 },
-  { key: "signatureRight", label: "Potpis desno", placeholder: "npr. Odgovorno lice", max: 60 },
-  { key: "responsiblePerson", label: "Ime odgovornog lica", hint: "Štampa se ispod desnog potpisa.", max: 120 },
-  { key: "qrCaption", label: "Tekst uz QR kod", max: 160 },
+const TEXT_FIELDS: Array<{ key: keyof SpecTemplateTexts; label: string; hint?: string; max: number }> = [
+  { key: "footer", label: "Podnožje svake strane", hint: "Prazno = „Uplata na račun: …” iz podataka ustanove. Ostali tekstovi (uputstvo za uplatu, potpisi, tekst uz QR kod) menjaju se klikom na taj deo u rasporedu.", max: 200 },
 ];
 
 // Primer za pregled: sve vrste stavki, smeštaj, dug, fizikalna i napomena
@@ -209,18 +203,12 @@ export default function SpecTemplateEditor() {
         </Card>
 
         <Card>
-          <CardHeader icon={<LuType />} title="Tekstovi na računu" description="Podaci ustanove (naziv, adresa, PIB, MB, tekući račun) menjaju se na kartici Ustanova." />
-          <CardBody className="grid gap-4 sm:grid-cols-2">
+          <CardHeader icon={<LuType />} title="Podnožje" description="Podaci ustanove (naziv, adresa, PIB, MB, tekući račun) menjaju se na kartici Ustanova." />
+          <CardBody className="space-y-4">
             {TEXT_FIELDS.map((f) => (
-              <div key={f.key} className={f.multiline || f.key === "footer" || f.key === "legalNote" ? "sm:col-span-2" : ""}>
-                <Field label={f.label} htmlFor={`${formId}-${f.key}`} hint={f.hint}>
-                  {f.multiline ? (
-                    <Textarea id={`${formId}-${f.key}`} rows={3} maxLength={f.max} value={form.texts[f.key]} placeholder={f.placeholder} onChange={(e) => setText(f.key, e.target.value)} />
-                  ) : (
-                    <Input id={`${formId}-${f.key}`} maxLength={f.max} value={form.texts[f.key]} placeholder={f.placeholder} onChange={(e) => setText(f.key, e.target.value)} />
-                  )}
-                </Field>
-              </div>
+              <Field key={f.key} label={f.label} htmlFor={`${formId}-${f.key}`} hint={f.hint}>
+                <Input id={`${formId}-${f.key}`} maxLength={f.max} value={form.texts[f.key]} onChange={(e) => setText(f.key, e.target.value)} />
+              </Field>
             ))}
           </CardBody>
         </Card>
