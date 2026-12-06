@@ -32,10 +32,9 @@ const lodging = vi.hoisted(() => ({
 vi.mock("@features/lodging/model", () => ({ useLodgingPrices: () => ({ data: lodging.prices }), useLodgingNotes: () => ({ data: lodging.notes }) }));
 const share = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("@features/specification/lib/share", () => ({ createShareLink: share.create, useRecipients: () => ({ data: undefined, isLoading: true }) }));
-const qrMode = vi.hoisted(() => ({ value: "both" as "link" | "payment" | "both" }));
 vi.mock("@entities/spec-template/specTemplate", async (orig) => {
   const mod = await orig<typeof import("@entities/spec-template/specTemplate")>();
-  return { ...mod, useSpecTemplate: () => ({ template: { ...mod.DEFAULT_SPEC_TEMPLATE, qr: { ...mod.DEFAULT_SPEC_TEMPLATE.qr, mode: qrMode.value } } }) };
+  return { ...mod, useSpecTemplate: () => ({ template: mod.DEFAULT_SPEC_TEMPLATE }) };
 });
 const pdf = vi.hoisted(() => ({ generate: vi.fn() }));
 vi.mock("@features/specification/lib/generateSpecificationPDF", () => ({ generateSpecificationPDF: pdf.generate }));
@@ -274,19 +273,6 @@ describe("SpecificationWorkspace", () => {
     share.create.mockRejectedValueOnce(new Error("mreža"));
     await user.click(screen.getByRole("button", { name: "Skini PDF" }));
     expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: undefined }));
-  });
-
-  it("QR kod samo za plaćanje: PDF se pravi bez linka za pregled", async () => {
-    qrMode.value = "payment";
-    try {
-      share.create.mockClear();
-      const { user } = renderWithProviders(<SpecificationWorkspace specification={spec} patientId="p1" patientName="Petar" />);
-      await user.click(screen.getByRole("button", { name: "Skini PDF" }));
-      expect(share.create).not.toHaveBeenCalled();
-      expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: undefined }));
-    } finally {
-      qrMode.value = "both";
-    }
   });
 
   it("uprava vidi dugme Pošalji mejlom", async () => {

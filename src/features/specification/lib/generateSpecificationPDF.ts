@@ -13,7 +13,6 @@ import { formatDay } from "@shared/lib/calendarDay";
 import { inScript } from "@shared/lib/pdfScript";
 import { DEFAULT_FACILITY } from "@entities/facility/facility";
 import {
-  DEFAULT_QR,
   DEFAULT_SPEC_TEMPLATE,
   DEFAULT_STYLE,
   WIDTH_FRACTION,
@@ -26,7 +25,7 @@ import {
 } from "@entities/spec-template/specTemplate";
 import { partGroupOf, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
 import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows, type ResolvedColumn, type ResolvedLine } from "./specParts";
-import { fillVarsOf, paymentQrOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
+import { fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
 
 export type { SpecDocument } from "./specDocument";
 
@@ -50,8 +49,7 @@ export const specFileName = (patientName: string, startDate: string, endDate: st
   `specifikacija-${patientName}-${`${formatDay(startDate)} – ${formatDay(endDate)}`.replace(/[^a-z0-9]/gi, "_")}.pdf`;
 
 const PAGE_WIDTH = 515; // A4 bez margina (595 − 2·40)
-/** Najmanja strana QR koda za plaćanje (pt): ~3,2 cm, kako NBS preporučuje za štampu */
-const PAY_QR_MIN = 92;
+
 const COLUMN_GAP = 16;
 
 /** Definicija PDF dokumenta (bez učitavanja slika) — odvojeno radi testova i pregleda */
@@ -152,8 +150,7 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
 
   const qrSize = { small: 64, normal: 84, large: 110 } as const;
   const qrNode = (value: string, fit: number, align: string) => ({ qr: value, fit, eccLevel: "M", foreground: "#000000", alignment: align, margin: [0, 0, 0, 2] });
-  const qrSettings = { ...DEFAULT_QR, ...t.qr };
-  const pay = qrSettings.mode !== "link" ? paymentQrOf(params, facility, qrSettings, m.period) : null;
+
 
   const moneyRow = (r: MoneyRow, cols: ResolvedColumn[], highlight = false) => {
     const hl = highlight ? { fillColor: accent, color: "#ffffff" } : {};
@@ -326,50 +323,21 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
       return [{ stack: [...titled(s, w, [0, 0, 0, 3]), ...lines], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
     qr: (s, w) => {
-      // Dve grupe: kod za pregled (+ tekst i adresa) i kod za plaćanje (+ oznaka NBS IPS QR i tekst)
-      const showLink = qrSettings.mode !== "payment" && !!params.shareUrl;
-      const showPay = !!pay?.ok;
-      const groups: Array<{ id: "link" | "pay"; lines: ResolvedLine[] }> = [];
-      const into = (id: "link" | "pay", l: ResolvedLine) => {
-        if ((id === "link" && !showLink) || (id === "pay" && !showPay)) return;
-        let g = groups.find((x) => x.id === id);
-        if (!g) groups.push((g = { id, lines: [] }));
-        g.lines.push(l);
-      };
-      for (const l of resolveLines(s.key, partsFor(s), vars)) {
-        if (l.kind === "code") into("link", l);
-        else if (l.kind === "pay") into("pay", l);
-        else if (l.kind === "text") into(l.runs.some((r) => r.key === "payCaption") ? "pay" : "link", l);
+      if (!params.shareUrl) return [];
+      const lines = resolveLines(s.key, partsFor(s), vars);
+      const codeAt = lines.findIndex((l) => l.kind === "code");
+      const code = lines[codeAt] as (ResolvedLine & { size: PartSize }) | undefined;
+      const fit = code ? qrSize[code.size] : qrSize.normal;
+      const codeNode = qrNode(params.shareUrl, Math.min(fit, Math.max(56, w - 8)), s.align);
+      const text = lines.filter((_, i) => i !== codeAt).map((l) => lineNode(s, l, w - fit - 12)).filter(Boolean);
+      // Široko mesto i kod prvi ili poslednji: kod levo ili desno od teksta; inače jedno ispod drugog
+      if (code && w >= 260 && text.length && (codeAt === 0 || codeAt === lines.length - 1)) {
+        const codeCol = { ...codeNode, width: fit + 8 };
+        const textCol = { width: "*", stack: [...titled(s, w, [0, 0, 0, 2]), ...text], margin: codeAt === 0 ? [8, 6, 0, 0] : [0, 6, 8, 0] };
+        return [{ unbreakable: true, columns: codeAt === 0 ? [codeCol, textCol] : [textCol, codeCol], columnGap: 4, margin: [0, 4, 0, 12] }];
       }
-      // Grupa bez koda (kod sakriven) se ne štampa
-      const withCode = groups.filter((g) => g.lines.some((l) => l.kind === "code" || l.kind === "pay"));
-      if (!withCode.length) return [];
-      // Dva koda jedan pored drugog samo kad ima mesta; inače jedan ispod drugog
-      const sideBySide = withCode.length > 1 && w >= 300;
-      const colW = sideBySide ? (w - 12) / 2 : w;
-      // Kod za plaćanje: najmanje ~3,2 cm (moduli od 2 pt), da ga aplikacije banaka pouzdano čitaju
-      const codeFit = (size: PartSize, payCode = false) => (payCode ? Math.max(PAY_QR_MIN, qrSize[size] + 16) : Math.min(qrSize[size], Math.max(56, colW - 8)));
-      const codeOf = (g: (typeof withCode)[number], l: ResolvedLine & { size: PartSize }) =>
-        g.id === "pay"
-          ? { stack: [qrNode(pay!.ok ? pay!.text : "", codeFit(l.size, true), s.align), { text: "NBS IPS QR", fontSize: 6.5, bold: true, characterSpacing: 0.4, color: "#333", alignment: s.align, margin: [0, 0, 0, 3] }] }
-          : qrNode(params.shareUrl!, codeFit(l.size), s.align);
-      const groupNode = (g: (typeof withCode)[number]) => {
-        const codeAt = g.lines.findIndex((l) => l.kind === "code" || l.kind === "pay");
-        const code = g.lines[codeAt] as ResolvedLine & { size: PartSize };
-        // Na uskom mestu sa dva koda adresa linka se ne štampa (preduga je)
-        const lines = g.lines.filter((l) => !(withCode.length > 1 && !sideBySide && l.kind === "text" && l.runs.every((r) => r.key === "url")));
-        const at = lines.indexOf(code);
-        const text = lines.filter((_, i) => i !== at).map((l) => lineNode(s, l, colW - qrSize[code.size] - 12)).filter(Boolean);
-        // Jedna grupa na širokom mestu: kod levo ili desno od teksta
-        if (withCode.length === 1 && w >= 260 && text.length && (at === 0 || at === lines.length - 1)) {
-          const codeCol = { ...codeOf(g, code), width: codeFit(code.size, g.id === "pay") + 8 };
-          const textCol = { width: "*", stack: text, margin: at === 0 ? [8, 6, 0, 0] : [0, 6, 8, 0] };
-          return { columns: at === 0 ? [codeCol, textCol] : [textCol, codeCol], columnGap: 4 };
-        }
-        return { stack: lines.map((l, i) => (i === at ? codeOf(g, code) : lineNode(s, l, colW))).filter(Boolean), alignment: s.align, margin: [0, 0, 0, 6] };
-      };
-      const body = sideBySide ? { columns: withCode.map((g) => ({ width: "*", ...groupNode(g) })), columnGap: 12 } : { stack: withCode.map(groupNode) };
-      return [{ unbreakable: true, stack: [...titled(s, w, [0, 0, 0, 3]), body], alignment: s.align, margin: [0, 4, 0, 12] }];
+      const stack = lines.map((l, i) => (i === codeAt ? codeNode : lineNode(s, l, w))).filter(Boolean);
+      return [{ unbreakable: true, stack: [...titled(s, w, [0, 0, 0, 3]), ...stack], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
     signatures: (s, w) => {
       const sigs = partsFor(s).filter((p) => p.enabled && partGroupOf(s.key, p.key) === "signature" && fill(p.text));

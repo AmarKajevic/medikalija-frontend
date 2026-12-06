@@ -39,9 +39,12 @@ export interface SpecStyle {
   stripe: boolean;
 }
 
-/** QR kod: pregled na mreži, nalog za plaćanje (NBS IPS QR) ili oba */
+/**
+ * QR kod na specifikaciji otvara stranicu za pregled (bez prijave, vidi je svako sa kodom).
+ * Na toj stranici može biti dugme "Plati": podaci za uplatu i NBS IPS QR za aplikaciju banke.
+ */
 export interface SpecQr {
-  mode: "link" | "payment" | "both";
+  pay: boolean;
   /** Šifra plaćanja (SF), tri cifre */
   paymentCode: string;
   /** Svrha plaćanja; podržava polja ({korisnik}, {period}...), skraćuje se na 35 znakova */
@@ -79,7 +82,7 @@ export const DEFAULT_SECTION_TITLES: Record<SectionKey, string> = {
   totals: "Konačan obračun",
   note: "Napomena:",
   payment: "Podaci za uplatu",
-  qr: "",
+  qr: "Pregled na mreži",
   signatures: "",
 };
 
@@ -93,7 +96,7 @@ const DEFAULT_TEXTS: SpecTemplateTexts = {
   signatureLeft: "Sastavio",
   signatureRight: "Odgovorno lice",
   responsiblePerson: "",
-  qrCaption: "Skenirajte kod telefonom da vidite specifikaciju na mreži.",
+  qrCaption: "Skenirajte kod telefonom: vidite specifikaciju i možete odmah da platite.",
 };
 
 const builtIn = (key: SectionKey, enabled: boolean): SpecSection => ({
@@ -109,7 +112,7 @@ const builtIn = (key: SectionKey, enabled: boolean): SpecSection => ({
 export const partsOf = (t: Pick<SpecTemplate, "texts">, s: SpecSection): SpecPart[] => (s.parts?.length ? s.parts : defaultParts(s.key, t.texts ?? DEFAULT_TEXTS));
 
 export const DEFAULT_STYLE: SpecStyle = { header: "line", table: "grid", total: "highlight", titles: "plain", stripe: false };
-export const DEFAULT_QR: SpecQr = { mode: "payment", paymentCode: "221", purpose: "Smeštaj {korisnik}" };
+export const DEFAULT_QR: SpecQr = { pay: true, paymentCode: "221", purpose: "Smeštaj {korisnik}" };
 
 export const DEFAULT_SPEC_TEMPLATE: SpecTemplate = {
   sections: SECTION_KEYS.map((key) => builtIn(key, key !== "signatures" && key !== "docInfo")),

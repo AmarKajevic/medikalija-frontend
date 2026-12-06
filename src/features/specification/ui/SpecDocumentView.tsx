@@ -3,7 +3,6 @@ import { formatEUR, formatQty, formatRSD } from "@shared/lib/format";
 import QrCode from "@shared/ui/QrCode";
 import type { Facility } from "@entities/facility/facility";
 import {
-  DEFAULT_QR,
   DEFAULT_STYLE,
   fillTitle,
   isCustomKey,
@@ -15,7 +14,7 @@ import {
 } from "@entities/spec-template/specTemplate";
 import { partGroupOf, type PartSize } from "@entities/spec-template/parts";
 import type { DropSide } from "@entities/spec-template/layoutOps";
-import { fillVarsOf, groupItems, paymentQrOf, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "../lib/specDocument";
+import { fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "../lib/specDocument";
 import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows, type ResolvedLine } from "../lib/specParts";
 
 // Specifikacija u HTML-u po šablonu — isti izgled za uređivač (prevlačenje, klik na tekst),
@@ -58,14 +57,12 @@ function DropMark({ side }: { side: DropSide | null }) {
 
 export default function SpecDocumentView({ doc, template: t, facility, linkUrl, edit, publicView }: Props) {
   const style = { ...DEFAULT_STYLE, ...t.style };
-  const qr = { ...DEFAULT_QR, ...t.qr };
   const accent = t.accentColor;
   const px = t.fontSize * 1.333; // pt → px
   const m = specModel(doc);
   const vars = { ...fillVarsOf(doc, m.period, facility, linkUrl), link: linkUrl ?? "" };
   const fill = (s: string) => fillTitle(s, vars).trim();
   const partsFor = (s: SpecSection) => partsOf(t, s);
-  const pay = paymentQrOf(doc, facility, qr, m.period);
   const SIZE: Record<PartSize, string> = { small: `${(px * 0.86).toFixed(1)}px`, normal: `${px.toFixed(1)}px`, large: `${(px * 1.3).toFixed(1)}px` };
   const editing = !!edit;
   const onBand = (s: SpecSection) => s.key === "header" && style.header === "band";
@@ -141,7 +138,7 @@ export default function SpecDocumentView({ doc, template: t, facility, linkUrl, 
             <span key={r.key}>
               {j > 0 && <span style={{ color: onBand(s) ? "rgba(255,255,255,.7)" : "#9ca3af" }}> · </span>}
               <span
-                {...partProps(s.key, r.key, "tblr", `whitespace-pre-line ${r.bold ? "font-semibold" : ""} ${r.italic ? "italic" : ""} ${r.empty ? "italic opacity-50" : ""}`)}
+                {...partProps(s.key, r.key, "tblr", `whitespace-pre-line ${r.key === "url" ? "break-all" : ""} ${r.bold ? "font-semibold" : ""} ${r.italic ? "italic" : ""} ${r.empty ? "italic opacity-50" : ""}`)}
                 style={{ fontSize: SIZE[r.size], color: onBand(s) ? "#fff" : r.color === "accent" ? accent : r.color === "muted" ? "#6b7280" : "#111827" }}
               >
                 <DropMark side={edit?.dropSide(`part:${s.key}`, r.key) ?? null} />
@@ -312,61 +309,37 @@ export default function SpecDocumentView({ doc, template: t, facility, linkUrl, 
     );
   };
 
-  // QR kodovi: za pregled na mreži i za plaćanje (NBS IPS QR), svaki sa svojim tekstom
+  // QR kod: otvara stranicu za pregled (na samoj stranici za pregled se ne prikazuje)
   const QrBlock = ({ s }: { s: SpecSection }) => {
+    if (publicView) return null;
     const lines = linesOf(s);
-    const showLink = qr.mode !== "payment" && !publicView;
-    // Van uređivača kod za plaćanje se crta samo kad može da se napravi (račun, iznos > 0)
-    const showPay = qr.mode !== "link" && (pay.ok || editing);
-    const clusters: Array<{ id: "link" | "pay"; lines: ResolvedLine[] }> = [];
-    const into = (id: "link" | "pay", l: ResolvedLine) => {
-      if ((id === "link" && !showLink) || (id === "pay" && !showPay)) return;
-      let c = clusters.find((x) => x.id === id);
-      if (!c) clusters.push((c = { id, lines: [] }));
-      c.lines.push(l);
-    };
-    for (const l of lines) {
-      if (l.kind === "code") into("link", l);
-      else if (l.kind === "pay") into("pay", l);
-      else if (l.kind === "text") into(l.runs.some((r) => r.key === "payCaption") ? "pay" : "link", l);
-    }
-    if (!clusters.some((c) => c.lines.some((l) => l.kind === "code" || l.kind === "pay"))) return null;
-    const codeSize = (size: PartSize) => ({ small: 76, normal: 100, large: 132 })[size] * (clusters.length > 1 ? 0.85 : 1);
+    const codeAt = lines.findIndex((l) => l.kind === "code");
+    const code = lines[codeAt];
+    const size = code && code.kind !== "text" ? { small: 76, normal: 100, large: 132 }[code.size] : 100;
+    const codeNode = code && code.kind === "code" && (
+      <div key="code" {...partProps(s.key, code.key, "tb", "inline-block")}>
+        <DropMark side={edit?.dropSide(`part:${s.key}`, code.key) ?? null} />
+        <QrCode value={linkUrl || `${window.location.origin}/s/primer`} size={size} label="QR kod za pregled specifikacije" />
+      </div>
+    );
+    const text = lines.filter((l) => l.kind === "text");
+    // Kod prvi ili poslednji: levo ili desno od teksta; inače jedno ispod drugog
+    const side = codeAt === 0 ? "left" : codeAt === lines.length - 1 ? "right" : null;
     return (
       <div className={ALIGN[s.align]}>
         <Title s={s} />
-        <div className={`flex flex-wrap items-start gap-4 ${s.align === "right" ? "justify-end" : s.align === "center" ? "justify-center" : ""}`}>
-          {clusters.map((c) => (
-            <div key={c.id} className="min-w-0 max-w-[220px]">
-              {c.lines.map((l, i) => {
-                if (l.kind === "code")
-                  return (
-                    <div key={i} {...partProps(s.key, l.key, "tb", `mb-1 inline-block`)}>
-                      <DropMark side={edit?.dropSide(`part:${s.key}`, l.key) ?? null} />
-                      <QrCode value={linkUrl || "https://medikalija.rs/s/primer"} size={codeSize(l.size)} label="QR kod za pregled specifikacije" />
-                    </div>
-                  );
-                if (l.kind === "pay")
-                  return (
-                    <div key={i} {...partProps(s.key, l.key, "tb", `mb-1 inline-block`)}>
-                      <DropMark side={edit?.dropSide(`part:${s.key}`, l.key) ?? null} />
-                      {pay.ok ? (
-                        <QrCode value={pay.text} size={codeSize(l.size)} label="NBS IPS QR kod za plaćanje" />
-                      ) : (
-                        <span className="flex items-center justify-center rounded border border-dashed border-gray-300 p-2 text-center text-[11px] leading-tight text-gray-500" style={{ width: codeSize(l.size), height: codeSize(l.size) }}>
-                          {pay.reason}
-                        </span>
-                      )}
-                      <span className="block text-center font-semibold tracking-wide text-gray-700" style={{ fontSize: 9 }}>
-                        NBS IPS QR
-                      </span>
-                    </div>
-                  );
-                return <div key={i}>{lineNodes(s, [l])}</div>;
-              })}
+        {side && text.length ? (
+          <div className={`flex items-start gap-3 ${side === "right" ? "flex-row-reverse" : ""} ${s.align === "right" && side === "right" ? "" : ""}`}>
+            {codeNode}
+            <div className="min-w-0 flex-1" style={{ fontSize: px * 0.9 }}>
+              {lineNodes(s, text)}
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div style={{ fontSize: px * 0.9 }}>
+            {lines.map((l, i) => (l.kind === "code" ? codeNode : <div key={i}>{lineNodes(s, [l])}</div>))}
+          </div>
+        )}
       </div>
     );
   };
