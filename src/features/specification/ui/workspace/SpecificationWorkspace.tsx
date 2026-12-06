@@ -14,6 +14,7 @@ import { createShareLink } from "@features/specification/lib/share";
 import { isSectionOn, useSpecTemplate } from "@entities/spec-template/specTemplate";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager } from "@app/paths";
+import SpecPaymentStatus from "./SpecPaymentStatus";
 import EmailSpecDialog from "./EmailSpecDialog";
 import { useBillingState } from "@features/specification/hooks/useBillingState";
 import { useFacility } from "@entities/facility/facility";
@@ -381,6 +382,7 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
               {pendingCount === 1 ? "1 unos osoblja još čeka odobrenje" : `${pendingCount} unosa osoblja još čeka odobrenje`} — nije u specifikaciji.
             </p>
           )}
+          {canShare && <div className="mt-1"><SpecPaymentStatus specId={spec._id} totalRSD={billing.result.totalRSD} /></div>}
           {ratesMissing && (
             <p className="flex items-center gap-1.5 text-xs text-warning-700 dark:text-warning-400">
               <LuCircleAlert className="h-3.5 w-3.5 shrink-0" />
