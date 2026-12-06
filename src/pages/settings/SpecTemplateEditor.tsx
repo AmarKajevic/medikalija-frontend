@@ -110,7 +110,8 @@ const SAMPLE: Omit<SpecDocument, "facility" | "template"> = {
   nextPeriodLabel: "31.10.2026. — 29.11.2026.",
   note: "Molimo da donesete nove pelene do kraja meseca.",
 };
-const SAMPLE_LINK = "https://medikalija.rs/s/primer-linka";
+// Primer linka: ista adresa kao pravi linkovi (stranica za pregled u ovoj aplikaciji)
+const SAMPLE_LINK = `${typeof window === "undefined" ? "" : window.location.origin}/s/primer-linka`;
 
 const sectionName = (s: SpecSection) =>
   isCustomKey(s.key) ? (s.kind === "line" ? "Linija" : s.kind === "space" ? "Prazan prostor" : "Dodatni tekst") : SECTION_META[s.key as keyof typeof SECTION_META].label;
@@ -238,8 +239,7 @@ export default function SpecTemplateEditor() {
   const hidden = form.sections.filter((s) => !s.enabled);
   const hiddenParts = form.sections
     .filter((s) => s.enabled && !isCustomKey(s.key))
-    .flatMap((s) => partsOf(form, s).filter((p) => !p.enabled).map((p) => ({ s, p })))
-    .filter(({ s, p }) => !(s.key === "qr" && ((qr.mode === "link" && ["pay", "payCaption"].includes(p.key)) || (qr.mode === "payment" && ["code", "caption", "url"].includes(p.key)))));
+    .flatMap((s) => partsOf(form, s).filter((p) => !p.enabled).map((p) => ({ s, p })));
 
   const onSave = () =>
     save.mutate(form, {
@@ -331,10 +331,10 @@ export default function SpecTemplateEditor() {
 
   const account = normalizeAccount(facility.bankAccount);
   const accountProblem =
-    qr.mode === "link"
+    !qr.pay
       ? ""
       : !account
-        ? "Za QR kod za plaćanje upišite tekući račun ustanove na kartici „Ustanova”."
+        ? "Za dugme „Plati” upišite tekući račun ustanove na kartici „Ustanova”."
         : !isValidAccount(account)
           ? "Tekući račun ustanove nije ispravan (kontrolni broj se ne slaže) — proverite ga na kartici „Ustanova”."
           : "";
@@ -470,39 +470,27 @@ export default function SpecTemplateEditor() {
           </Card>
 
           <Card>
-            <CardHeader icon={<LuQrCode />} title="QR kod" description="Kod koji se štampa na specifikaciji." />
+            <CardHeader icon={<LuQrCode />} title="QR kod" description="Jedan kod na specifikaciji. Ko ga skenira telefonom, vidi specifikaciju — bez prijave." />
             <CardBody className="space-y-4">
-              <div role="radiogroup" aria-label="Šta radi QR kod" className="space-y-2">
-                {(
-                  [
-                    ["payment", "Za plaćanje", "Porodica skenira kod u aplikaciji svoje banke i nalog za uplatu se sam popuni (NBS IPS QR)."],
-                    ["link", "Za pregled na mreži", "Kod otvara specifikaciju na telefonu."],
-                    ["both", "Oba koda", "Jedan za plaćanje i jedan za pregled."],
-                  ] as Array<[SpecQr["mode"], string, string]>
-                ).map(([v, l, d]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={qr.mode === v}
-                    onClick={() => {
-                      setQr({ mode: v });
-                      // Stari naslov "Pregled na mreži" ne odgovara kodu za plaćanje
-                      if (v === "payment") setSections((l) => l.map((x) => (x.key === "qr" && x.title.trim() === "Pregled na mreži" ? { ...x, title: "" } : x)));
-                    }}
-                    className={`block w-full rounded-xl border-2 p-3 text-left transition ${qr.mode === v ? "border-[#0072B2] bg-[#0072B2]/5" : "border-gray-200 hover:border-gray-300 dark:border-gray-700"}`}
-                  >
-                    <span className="flex items-center gap-2 font-medium text-gray-900 dark:text-white">
-                      <span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${qr.mode === v ? "border-[#0072B2]" : "border-gray-300"}`}>
-                        {qr.mode === v && <span className="h-2.5 w-2.5 rounded-full bg-[#0072B2]" />}
-                      </span>
-                      {l}
-                    </span>
-                    <span className="mt-0.5 block pl-7 text-sm text-gray-500 dark:text-gray-400">{d}</span>
-                  </button>
-                ))}
-              </div>
-              {qr.mode !== "link" && (
+              <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-white/5 dark:text-gray-400">
+                Kod vodi na: <span className="break-all font-medium text-gray-900 dark:text-white">{window.location.origin}/s/…</span>
+              </p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={qr.pay}
+                onClick={() => setQr({ pay: !qr.pay })}
+                className={`flex w-full items-start gap-3 rounded-xl border-2 p-3 text-left transition ${qr.pay ? "border-[#0072B2] bg-[#0072B2]/5" : "border-gray-200 hover:border-gray-300 dark:border-gray-700"}`}
+              >
+                <span className={`mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${qr.pay ? "bg-[#0072B2]" : "bg-gray-300 dark:bg-gray-600"}`}>
+                  <span className={`h-5 w-5 rounded-full bg-white shadow transition ${qr.pay ? "translate-x-5" : ""}`} />
+                </span>
+                <span>
+                  <span className="block font-medium text-gray-900 dark:text-white">Dugme „Plati”</span>
+                  <span className="block text-sm text-gray-500 dark:text-gray-400">Na stranici za pregled: iznos, podaci za uplatu i kod za aplikaciju banke (NBS IPS QR).</span>
+                </span>
+              </button>
+              {qr.pay && (
                 <>
                   {accountProblem && (
                     <p className="rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">{accountProblem}</p>
@@ -515,12 +503,23 @@ export default function SpecTemplateEditor() {
                   </Field>
                 </>
               )}
+              <Field label="Link važi (dana)" htmlFor="st-days" hint="Posle toga kod više ne otvara specifikaciju. Od 1 do 365.">
+                <Input
+                  id="st-days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={form.shareDays}
+                  onChange={(e) => change((t) => ({ ...t, shareDays: Math.max(1, Math.min(365, Math.round(Number(e.target.value) || 1))) }), "days")}
+                  className="max-w-[120px]"
+                />
+              </Field>
             </CardBody>
           </Card>
 
           <details className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
             <summary className="cursor-pointer px-5 py-4 font-medium text-gray-800 dark:text-gray-200">
-              Više podešavanja <span className="text-sm font-normal text-gray-500">(stil, podnožje, link)</span>
+              Više podešavanja <span className="text-sm font-normal text-gray-500">(stil, podnožje)</span>
             </summary>
             <div className="space-y-4 border-t border-gray-100 px-5 py-4 dark:border-gray-800">
               {STYLE_FIELDS.map((f) => (
@@ -538,17 +537,6 @@ export default function SpecTemplateEditor() {
               <Checkbox id="st-group" checked={form.groupItems} onChange={(e) => change((t) => ({ ...t, groupItems: e.target.checked }))} label="Stavke po grupama" description="Lekovi, potrošni materijal, analize... svaka grupa sa naslovom." />
               <Field label="Podnožje svake strane" htmlFor="st-footer" hint="Prazno = „Uplata na račun: …” iz podataka ustanove.">
                 <Input id="st-footer" maxLength={200} value={form.texts.footer} onChange={(e) => change((t) => ({ ...t, texts: { ...t.texts, footer: e.target.value } }), "footer")} />
-              </Field>
-              <Field label="Link za pregled važi (dana)" htmlFor="st-days" hint="Od 1 do 365 dana.">
-                <Input
-                  id="st-days"
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={form.shareDays}
-                  onChange={(e) => change((t) => ({ ...t, shareDays: Math.max(1, Math.min(365, Math.round(Number(e.target.value) || 1))) }), "days")}
-                  className="max-w-[120px]"
-                />
               </Field>
             </div>
           </details>

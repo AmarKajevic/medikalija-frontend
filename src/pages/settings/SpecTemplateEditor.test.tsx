@@ -120,15 +120,17 @@ describe("SpecTemplateEditor", () => {
     expect(screen.getByText("Sve je sačuvano")).toBeInTheDocument();
   });
 
-  it("QR kod za plaćanje: upozorenje bez tekućeg računa, svrha i šifra idu u šablon", async () => {
+  it("dugme Plati: upozorenje bez tekućeg računa; isključivanje, svrha i šifra idu u šablon", async () => {
     const { user } = await load();
-    await user.click(screen.getByRole("radio", { name: /Za plaćanje/ }));
     expect(screen.getByText(/upišite tekući račun ustanove/)).toBeInTheDocument();
+    expect(screen.getByText(`${window.location.origin}/s/…`)).toBeInTheDocument();
     const code = screen.getByLabelText("Šifra plaćanja");
     await user.clear(code);
     await user.type(code, "2a89");
+    await user.click(screen.getByRole("switch", { name: /Dugme „Plati”/ }));
+    expect(screen.queryByLabelText("Šifra plaćanja")).not.toBeInTheDocument();
     const sent = await saved(user);
-    expect(sent.qr).toMatchObject({ mode: "payment", paymentCode: "289" });
+    expect(sent.qr).toMatchObject({ pay: false, paymentCode: "289" });
   });
 
   it("tastatura: Alt + strelica dole premešta izabrani deo", async () => {

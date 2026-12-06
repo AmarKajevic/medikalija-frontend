@@ -49,7 +49,7 @@ describe("SharedSpecificationPage", () => {
     expect(screen.getByText("Račun za naplatu (ukupno)")).toBeInTheDocument();
     expect(screen.getByText("Tekući račun: 160-1 · Dom Sunce")).toBeInTheDocument();
     expect(screen.queryByText("Hvala")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Preuzmi PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "PDF" })).toBeInTheDocument();
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
   });
 
@@ -74,24 +74,33 @@ describe("SharedSpecificationPage", () => {
     expect(screen.getByText("Andol")).toBeInTheDocument();
   });
 
-  it("plaćanje: NBS IPS QR kod i podaci za nalog; bez ispravnog računa okvira nema", async () => {
-    const paid = { ...snapshot, totalRSD: 121790, facility: { ...snapshot.facility, city: "Novi Sad", bankAccount: "845-0000000404849-87" }, template: { ...DEFAULT_SPEC_TEMPLATE, qr: { mode: "payment", paymentCode: "221", purpose: "Smeštaj {korisnik}" } } };
-    api.get.mockImplementation(async (url: string) => (url.startsWith("/api/public/spec/") ? { data: { snapshot: paid, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }));
-    const { unmount } = render();
-    const pay = await screen.findByRole("region", { name: "Plaćanje" });
+  it("dugme Plati: NBS IPS QR kod i podaci za nalog; bez ispravnog računa ili kad je isključeno, dugmeta nema", async () => {
+    const paid = { ...snapshot, totalRSD: 121790, facility: { ...snapshot.facility, city: "Novi Sad", bankAccount: "845-0000000404849-87" }, template: { ...DEFAULT_SPEC_TEMPLATE, qr: { pay: true, paymentCode: "221", purpose: "Smeštaj {korisnik}" } } };
+    const serve = (snap: object) =>
+      api.get.mockImplementation(async (url: string) => (url.startsWith("/api/public/spec/") ? { data: { snapshot: snap, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }));
+    serve(paid);
+    const { user, unmount } = render();
+    await user.click(await screen.findByRole("button", { name: "Plati" }));
+    const pay = screen.getByRole("region", { name: "Plaćanje" });
     expect(within(pay).getByRole("img", { name: "NBS IPS QR kod za plaćanje" })).toBeInTheDocument();
     expect(within(pay).getByText("845-0000000404849-87")).toBeInTheDocument();
     expect(within(pay).getByText("Smeštaj Milica Jovanović")).toBeInTheDocument();
-    expect(within(pay).getByRole("button", { name: "Kopiraj: Račun primaoca" })).toBeInTheDocument();
+    expect(within(pay).getByRole("button", { name: "Kopiraj: Račun" })).toBeInTheDocument();
+    expect(within(pay).getByRole("button", { name: "Sačuvaj kod u galeriju" })).toBeInTheDocument();
+    // Na stranici za pregled nema QR koda za pregled (već je otvorena)
+    expect(screen.queryByRole("img", { name: "QR kod za pregled specifikacije" })).not.toBeInTheDocument();
     unmount();
 
-    api.get.mockImplementation(async (url: string) =>
-      url.startsWith("/api/public/spec/") ? { data: { snapshot: { ...paid, facility: { ...paid.facility, bankAccount: "845-0000000404849-88" } }, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }
-    );
+    serve({ ...paid, facility: { ...paid.facility, bankAccount: "845-0000000404849-88" } });
+    const second = render();
+    await screen.findByRole("heading", { name: "Milica Jovanović" });
+    expect(screen.queryByRole("button", { name: "Plati" })).not.toBeInTheDocument();
+    second.unmount();
+
+    serve({ ...paid, template: { ...paid.template, qr: { ...paid.template.qr, pay: false } } });
     render();
     await screen.findByRole("heading", { name: "Milica Jovanović" });
-    expect(screen.queryByRole("region", { name: "Plaćanje" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/kontrolni broj/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Plati" })).not.toBeInTheDocument();
   });
 
   it("istekao link: jasna poruka", async () => {
