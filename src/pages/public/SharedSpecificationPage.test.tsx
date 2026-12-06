@@ -6,7 +6,7 @@ import { renderWithProviders } from "../../test/render";
 import { DEFAULT_FACILITY } from "@entities/facility/facility";
 import { DEFAULT_SPEC_TEMPLATE } from "@entities/spec-template/specTemplate";
 
-const api = vi.hoisted(() => ({ get: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@shared/api/api", () => ({ api }));
 
 import SharedSpecificationPage from "./SharedSpecificationPage";
@@ -74,11 +74,23 @@ describe("SharedSpecificationPage", () => {
     expect(screen.getByText("Andol")).toBeInTheDocument();
   });
 
-  it("dugme Plati: NBS IPS QR kod i podaci za nalog; bez ispravnog računa ili kad je isključeno, dugmeta nema", async () => {
-    const paid = { ...snapshot, totalRSD: 121790, facility: { ...snapshot.facility, city: "Novi Sad", bankAccount: "845-0000000404849-87" }, template: { ...DEFAULT_SPEC_TEMPLATE, qr: { pay: true, paymentCode: "221", purpose: "Smeštaj {korisnik}" } } };
-    const serve = (snap: object) =>
-      api.get.mockImplementation(async (url: string) => (url.startsWith("/api/public/spec/") ? { data: { snapshot: snap, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }));
-    serve(paid);
+  const paid = () => ({
+    ...snapshot,
+    totalRSD: 121790,
+    facility: { ...snapshot.facility, city: "Novi Sad", bankAccount: "845-0000000404849-87" },
+    template: { ...DEFAULT_SPEC_TEMPLATE, qr: { pay: true, paymentCode: "221", purpose: "Smeštaj {korisnik}" } },
+  });
+  const serve = (snap: object, extra: object = {}) =>
+    api.get.mockImplementation(async (url: string) =>
+      url.endsWith("/payment")
+        ? { data: { payment: { status: "paid", paidAt: "2026-12-06T10:00:00", method: "card", amountRSD: 121790 } } }
+        : url.startsWith("/api/public/spec/")
+          ? { data: { snapshot: snap, expiresAt: "2027-01-31T00:00:00Z", payment: { status: "unpaid", paidAt: null, method: null, amountRSD: null }, cardPayments: null, ...extra } }
+          : { data: { facility: DEFAULT_FACILITY } }
+    );
+
+  it("Plati: uplata sa računa — NBS IPS QR i podaci; bez ispravnog računa ili kad je isključeno, dugmeta nema", async () => {
+    serve(paid());
     const { user, unmount } = render();
     await user.click(await screen.findByRole("button", { name: "Plati" }));
     const pay = screen.getByRole("region", { name: "Plaćanje" });
@@ -86,21 +98,53 @@ describe("SharedSpecificationPage", () => {
     expect(within(pay).getByText("845-0000000404849-87")).toBeInTheDocument();
     expect(within(pay).getByText("Smeštaj Milica Jovanović")).toBeInTheDocument();
     expect(within(pay).getByRole("button", { name: "Kopiraj: Račun" })).toBeInTheDocument();
-    expect(within(pay).getByRole("button", { name: "Sačuvaj kod u galeriju" })).toBeInTheDocument();
+    expect(within(pay).getByText(/Kod čita samo aplikacija banke/)).toBeInTheDocument();
+    expect(within(pay).queryByRole("button", { name: /^Plati 121/ })).not.toBeInTheDocument();
     // Na stranici za pregled nema QR koda za pregled (već je otvorena)
     expect(screen.queryByRole("img", { name: "QR kod za pregled specifikacije" })).not.toBeInTheDocument();
     unmount();
 
-    serve({ ...paid, facility: { ...paid.facility, bankAccount: "845-0000000404849-88" } });
+    serve({ ...paid(), facility: { ...paid().facility, bankAccount: "845-0000000404849-88" } });
     const second = render();
     await screen.findByRole("heading", { name: "Milica Jovanović" });
     expect(screen.queryByRole("button", { name: "Plati" })).not.toBeInTheDocument();
     second.unmount();
 
-    serve({ ...paid, template: { ...paid.template, qr: { ...paid.template.qr, pay: false } } });
+    serve({ ...paid(), template: { ...paid().template, qr: { ...paid().template.qr, pay: false } } });
     render();
     await screen.findByRole("heading", { name: "Milica Jovanović" });
     expect(screen.queryByRole("button", { name: "Plati" })).not.toBeInTheDocument();
+  });
+
+  it("Plati karticom (kad je podešen provajder) vodi na stranicu banke; plaćeno: potvrda bez dugmeta", async () => {
+    serve(paid(), { cardPayments: "karticom" });
+    api.post.mockResolvedValue({ data: { redirectUrl: "https://banka.test/checkout/1" } });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign, href: "http://localhost/s/tajni-token-1234567890" });
+    const { user, unmount } = render();
+    await user.click(await screen.findByRole("button", { name: "Plati" }));
+    await user.click(screen.getByRole("button", { name: /^Plati 121\.790,00 RSD/ }));
+    expect(api.post).toHaveBeenCalledWith("/api/public/spec/tajni-token-1234567890/checkout");
+    expect(assign).toHaveBeenCalledWith("https://banka.test/checkout/1");
+    vi.unstubAllGlobals();
+    unmount();
+
+    serve(paid(), { payment: { status: "paid", paidAt: "2026-12-06T10:00:00", method: "card", amountRSD: 121790 } });
+    render();
+    expect(await screen.findByText(/Plaćeno 06\.12\.2026\. Hvala!/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Plati" })).not.toBeInTheDocument();
+  });
+
+  it("povratak sa plaćanja: čeka potvrdu banke pa prikazuje Plaćeno", async () => {
+    serve(paid());
+    renderWithProviders(
+      <Routes>
+        <Route path="/s/:token" element={<SharedSpecificationPage />} />
+      </Routes>,
+      { route: "/s/tajni-token-1234567890?placanje=uspeh" }
+    );
+    expect(await screen.findByText(/Plaćeno 06\.12\.2026\. Hvala!/)).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/api/public/spec/tajni-token-1234567890/payment");
   });
 
   it("istekao link: jasna poruka", async () => {

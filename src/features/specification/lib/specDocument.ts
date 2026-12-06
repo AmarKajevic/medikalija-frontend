@@ -142,7 +142,7 @@ export function snapshotOf(doc: SpecDocument): SpecDocument {
   return { ...rest, ...(facility ? { facility: { ...facility, logo: "" } } : {}) };
 }
 
-/** Današnji datum (lokalno vreme) kao 03.12.2026. — datum izdavanja dokumenta */
+/** Datum trenutka po lokalnom vremenu kao 03.12.2026. (datum izdavanja, datum uplate) */
 export function todayLabel(d = new Date()): string {
   return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}.`;
 }

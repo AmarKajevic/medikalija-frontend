@@ -30,8 +30,13 @@ const lodging = vi.hoisted(() => ({
   notes: [] as Array<{ _id: string; text: string }>,
 }));
 vi.mock("@features/lodging/model", () => ({ useLodgingPrices: () => ({ data: lodging.prices }), useLodgingNotes: () => ({ data: lodging.notes }) }));
-const share = vi.hoisted(() => ({ create: vi.fn() }));
-vi.mock("@features/specification/lib/share", () => ({ createShareLink: share.create, useRecipients: () => ({ data: undefined, isLoading: true }) }));
+const share = vi.hoisted(() => ({ create: vi.fn(), mark: vi.fn() }));
+vi.mock("@features/specification/lib/share", () => ({
+  createShareLink: share.create,
+  useRecipients: () => ({ data: undefined, isLoading: true }),
+  useSpecPayment: () => ({ data: { status: "unpaid", paidAt: null, method: null, amountRSD: null } }),
+  useMarkSpecPayment: () => ({ mutate: share.mark, isPending: false }),
+}));
 vi.mock("@entities/spec-template/specTemplate", async (orig) => {
   const mod = await orig<typeof import("@entities/spec-template/specTemplate")>();
   return { ...mod, useSpecTemplate: () => ({ template: mod.DEFAULT_SPEC_TEMPLATE }) };
@@ -273,6 +278,14 @@ describe("SpecificationWorkspace", () => {
     share.create.mockRejectedValueOnce(new Error("mreža"));
     await user.click(screen.getByRole("button", { name: "Skini PDF" }));
     expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: undefined }));
+  });
+
+  it("uprava vidi da nije plaćeno i označava uplatu prenosom posle potvrde", async () => {
+    const { user } = renderWithProviders(<SpecificationWorkspace specification={spec} patientId="p1" patientName="Petar" />);
+    expect(screen.getByText("Nije plaćeno")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Označi kao plaćeno" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Označi kao plaćeno" }));
+    expect(share.mark).toHaveBeenCalledWith(expect.objectContaining({ paid: true, amountRSD: expect.any(Number) }), expect.anything());
   });
 
   it("uprava vidi dugme Pošalji mejlom", async () => {
