@@ -122,9 +122,10 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
     template,
   });
 
-  // Link za QR kod; bez njega (greška, bez prava) PDF ide bez QR koda
+  // Link za QR kod pregleda; bez njega (greška, bez prava) PDF ide bez tog koda.
+  // Kad je QR kod samo za plaćanje, link nije potreban (osim za mejl).
   const shareFor = async (doc: SpecDocument, required = false) => {
-    if (!canShare || (!required && !isSectionOn(template, "qr"))) return null;
+    if (!canShare || (!required && (!isSectionOn(template, "qr") || template.qr?.mode === "payment"))) return null;
     try {
       return await createShareLink(spec._id, doc);
     } catch (err) {
