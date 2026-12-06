@@ -31,10 +31,21 @@ export interface SpecSection {
 }
 
 export interface SpecStyle {
-  header: "line" | "band" | "plain";
-  table: "grid" | "lines" | "striped";
-  total: "plain" | "highlight";
-  titles: "plain" | "caps" | "underline";
+  header: "line" | "band" | "card" | "plain";
+  table: "grid" | "lines" | "striped" | "soft";
+  total: "plain" | "highlight" | "callout";
+  titles: "plain" | "caps" | "underline" | "bar";
+  /** Traka u boji naglaska na vrhu strane */
+  stripe: boolean;
+}
+
+/** QR kod: pregled na mreži, nalog za plaćanje (NBS IPS QR) ili oba */
+export interface SpecQr {
+  mode: "link" | "payment" | "both";
+  /** Šifra plaćanja (SF), tri cifre */
+  paymentCode: string;
+  /** Svrha plaćanja; podržava polja ({korisnik}, {period}...), skraćuje se na 35 znakova */
+  purpose: string;
 }
 
 export interface SpecTemplateTexts {
@@ -55,6 +66,7 @@ export interface SpecTemplate {
   groupItems: boolean;
   texts: SpecTemplateTexts;
   shareDays: number;
+  qr: SpecQr;
 }
 
 export const DEFAULT_SECTION_TITLES: Record<SectionKey, string> = {
@@ -67,7 +79,7 @@ export const DEFAULT_SECTION_TITLES: Record<SectionKey, string> = {
   totals: "Konačan obračun",
   note: "Napomena:",
   payment: "Podaci za uplatu",
-  qr: "Pregled na mreži",
+  qr: "",
   signatures: "",
 };
 
@@ -96,7 +108,8 @@ const builtIn = (key: SectionKey, enabled: boolean): SpecSection => ({
 /** Elementi dela; stari šabloni (bez elemenata) dobijaju podrazumevane iz svojih tekstova */
 export const partsOf = (t: Pick<SpecTemplate, "texts">, s: SpecSection): SpecPart[] => (s.parts?.length ? s.parts : defaultParts(s.key, t.texts ?? DEFAULT_TEXTS));
 
-export const DEFAULT_STYLE: SpecStyle = { header: "line", table: "grid", total: "plain", titles: "plain" };
+export const DEFAULT_STYLE: SpecStyle = { header: "line", table: "grid", total: "highlight", titles: "plain", stripe: false };
+export const DEFAULT_QR: SpecQr = { mode: "payment", paymentCode: "221", purpose: "Smeštaj {korisnik}" };
 
 export const DEFAULT_SPEC_TEMPLATE: SpecTemplate = {
   sections: SECTION_KEYS.map((key) => builtIn(key, key !== "signatures" && key !== "docInfo")),
@@ -106,6 +119,7 @@ export const DEFAULT_SPEC_TEMPLATE: SpecTemplate = {
   groupItems: false,
   texts: DEFAULT_TEXTS,
   shareDays: 60,
+  qr: DEFAULT_QR,
 };
 
 export const MAX_CUSTOM = 12;
@@ -249,7 +263,7 @@ export function fillLine(text: string, vars: FillVars): string {
 
 export const isSectionOn = (t: SpecTemplate, key: SectionKey) => t.sections.some((s) => s.key === key && s.enabled);
 
-/** Gotovi šabloni: menjaju raspored i izgled; tekstovi, naslovi i dodatna polja ostaju */
+/** Gotovi šabloni: menjaju raspored, boju i stil; tekstovi i dodatna polja ostaju */
 export interface SpecPreset {
   id: string;
   name: string;
@@ -260,16 +274,18 @@ export interface SpecPreset {
   groupItems: boolean;
   /** Ugrađeni delovi redom; oni kojih nema su isključeni */
   layout: Array<{ key: SectionKey; width?: SectionWidth; align?: SectionAlign; title?: string }>;
+  /** Izgled pojedinih elemenata (npr. krupniji naziv ustanove) */
+  parts?: Partial<Record<SectionKey, Record<string, Partial<SpecPart>>>>;
 }
 
 export const SPEC_PRESETS: SpecPreset[] = [
   {
     id: "classic",
-    name: "Klasičan",
-    description: "Tabele sa linijama, QR kod u gornjem desnom uglu.",
+    name: "Klasični",
+    description: "Uredan i poznat: linija ispod zaglavlja, tabele sa linijama, QR kod gore desno.",
     accentColor: "#2c712e",
     fontSize: 11,
-    style: DEFAULT_STYLE,
+    style: { header: "line", table: "grid", total: "highlight", titles: "plain", stripe: false },
     groupItems: false,
     layout: [
       { key: "header", width: "twoThirds", align: "left" },
@@ -285,11 +301,11 @@ export const SPEC_PRESETS: SpecPreset[] = [
   },
   {
     id: "modern",
-    name: "Moderan",
-    description: "Zaglavlje u traci boje, podaci o dokumentu i QR kod desno, istaknut iznos.",
-    accentColor: "#0072b2",
+    name: "Moderni",
+    description: "Zaglavlje u traci boje, podaci o računu desno, veliki okvir sa iznosom za uplatu.",
+    accentColor: "#1d4ed8",
     fontSize: 10,
-    style: { header: "band", table: "striped", total: "highlight", titles: "caps" },
+    style: { header: "band", table: "soft", total: "callout", titles: "caps", stripe: false },
     groupItems: true,
     layout: [
       { key: "header", width: "twoThirds", align: "left" },
@@ -305,54 +321,76 @@ export const SPEC_PRESETS: SpecPreset[] = [
     ],
   },
   {
-    id: "minimal",
-    name: "Minimalistički",
-    description: "Bez ukrasa, tamnosivo, samo vodoravne linije, sitnija slova.",
-    accentColor: "#1f2937",
-    fontSize: 10,
-    style: { header: "plain", table: "lines", total: "plain", titles: "plain" },
+    id: "elegant",
+    name: "Elegantni",
+    description: "Tamnoplava traka na vrhu, zaglavlje na sredini, podvučeni naslovi, potpisi.",
+    accentColor: "#1e3a5f",
+    fontSize: 11,
+    style: { header: "plain", table: "lines", total: "callout", titles: "underline", stripe: true },
     groupItems: false,
     layout: [
-      { key: "header", width: "twoThirds", align: "left" },
+      { key: "header", align: "center" },
+      { key: "patient", width: "half", align: "left" },
+      { key: "docInfo", width: "half", align: "right" },
+      { key: "lodging" },
+      { key: "physio" },
+      { key: "items" },
+      { key: "totals" },
+      { key: "note" },
+      { key: "payment", width: "twoThirds", align: "left" },
       { key: "qr", width: "third", align: "right" },
+      { key: "signatures" },
+    ],
+    parts: { header: { name: { size: "large", color: "accent" } } },
+  },
+  {
+    id: "fresh",
+    name: "Sveži",
+    description: "Tirkizna traka, zaglavlje u svetloj kartici, senčeni redovi, uplata i QR kod jedno pored drugog.",
+    accentColor: "#0f766e",
+    fontSize: 10,
+    style: { header: "card", table: "striped", total: "callout", titles: "bar", stripe: true },
+    groupItems: true,
+    layout: [
+      { key: "header", width: "twoThirds", align: "left" },
+      { key: "docInfo", width: "third", align: "right" },
       { key: "patient", align: "left" },
       { key: "lodging" },
       { key: "physio" },
       { key: "items" },
       { key: "totals" },
       { key: "note" },
-      { key: "payment" },
+      { key: "payment", width: "twoThirds", align: "left" },
+      { key: "qr", width: "third", align: "right" },
     ],
   },
   {
-    id: "business",
-    name: "Poslovni",
-    description: "Kao faktura: podaci o dokumentu, podvučeni naslovi, istaknut iznos, potpisi.",
-    accentColor: "#009e73",
-    fontSize: 11,
-    style: { header: "line", table: "lines", total: "highlight", titles: "underline" },
-    groupItems: true,
+    id: "large",
+    name: "Krupna slova",
+    description: "Za lakše čitanje: veća slova, jak kontrast, sve jedno ispod drugog.",
+    accentColor: "#111827",
+    fontSize: 13,
+    style: { header: "line", table: "grid", total: "callout", titles: "caps", stripe: false },
+    groupItems: false,
     layout: [
-      { key: "header", width: "twoThirds", align: "left" },
-      { key: "qr", width: "third", align: "right" },
-      { key: "patient", width: "half", align: "left" },
-      { key: "docInfo", width: "half", align: "right" },
+      { key: "header", align: "left" },
+      { key: "patient", align: "left" },
       { key: "lodging" },
       { key: "physio" },
       { key: "items" },
       { key: "totals" },
       { key: "note" },
-      { key: "payment" },
-      { key: "signatures" },
+      { key: "payment", width: "twoThirds", align: "left" },
+      { key: "qr", width: "third", align: "right" },
     ],
   },
   {
     id: "compact",
-    name: "Kompaktan",
-    description: "Što više na jednoj strani: sitna slova, obračun pored napomene.",
-    accentColor: "#d55e00",
+    name: "Kompaktni",
+    description: "Što više na jednoj strani: sitnija slova, napomena pored obračuna.",
+    accentColor: "#b45309",
     fontSize: 9,
-    style: { header: "line", table: "striped", total: "highlight", titles: "caps" },
+    style: { header: "line", table: "lines", total: "highlight", titles: "caps", stripe: true },
     groupItems: true,
     layout: [
       { key: "header", width: "twoThirds", align: "left" },
@@ -369,12 +407,11 @@ export const SPEC_PRESETS: SpecPreset[] = [
 ];
 
 /**
- * Primena gotovog šablona: ugrađeni delovi po rasporedu šablona (naslovi ostaju korisnikovi),
- * dodatna polja ostaju odmah posle dela iza kog su bila.
+ * Primena gotovog šablona: ugrađeni delovi po rasporedu šablona (naslovi i tekstovi ostaju
+ * korisnikovi), dodatna polja ostaju odmah posle dela iza kog su bila.
  */
 export function applyPreset(current: SpecTemplate, preset: SpecPreset): SpecTemplate {
   const byKey = new Map(current.sections.map((s) => [s.key, s]));
-  // Dodatna polja vezana za prethodni ugrađeni deo (ili za početak)
   const after = new Map<string, SpecSection[]>();
   let anchor = "";
   for (const s of current.sections) {
@@ -385,7 +422,14 @@ export function applyPreset(current: SpecTemplate, preset: SpecPreset): SpecTemp
   const built = (key: SectionKey, enabled: boolean, p?: SpecPreset["layout"][number]): SpecSection => {
     const old = byKey.get(key) ?? builtIn(key, enabled);
     used.add(key);
-    return { ...old, enabled, width: p?.width ?? "full", align: p?.align ?? DEFAULT_ALIGN[key] ?? "left", ...(p?.title !== undefined ? { title: p.title } : {}) };
+    const tweaks = preset.parts?.[key];
+    const parts = partsOf(current, old).map((x) => {
+      const d = defaultParts(key).find((y) => y.key === x.key);
+      // Izgled elementa: iz šablona, inače podrazumevani (tekst ostaje korisnikov)
+      const look = { size: d?.size ?? x.size, bold: d?.bold ?? x.bold, color: d?.color ?? x.color };
+      return { ...x, ...look, ...(tweaks?.[x.key] ?? {}) };
+    });
+    return { ...old, enabled, width: p?.width ?? "full", align: p?.align ?? DEFAULT_ALIGN[key] ?? "left", parts, ...(p?.title !== undefined ? { title: p.title } : {}) };
   };
   const out: SpecSection[] = [...(after.get("") ?? [])];
   const push = (s: SpecSection) => out.push(s, ...(after.get(s.key) ?? []));

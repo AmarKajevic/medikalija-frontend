@@ -13,6 +13,7 @@ import { formatDay } from "@shared/lib/calendarDay";
 import { inScript } from "@shared/lib/pdfScript";
 import { DEFAULT_FACILITY } from "@entities/facility/facility";
 import {
+  DEFAULT_QR,
   DEFAULT_SPEC_TEMPLATE,
   DEFAULT_STYLE,
   WIDTH_FRACTION,
@@ -25,7 +26,7 @@ import {
 } from "@entities/spec-template/specTemplate";
 import { partGroupOf, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
 import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows, type ResolvedColumn, type ResolvedLine } from "./specParts";
-import { fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
+import { fillVarsOf, paymentQrOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
 
 export type { SpecDocument } from "./specDocument";
 
@@ -49,6 +50,8 @@ export const specFileName = (patientName: string, startDate: string, endDate: st
   `specifikacija-${patientName}-${`${formatDay(startDate)} – ${formatDay(endDate)}`.replace(/[^a-z0-9]/gi, "_")}.pdf`;
 
 const PAGE_WIDTH = 515; // A4 bez margina (595 − 2·40)
+/** Najmanja strana QR koda za plaćanje (pt): ~3,2 cm, kako NBS preporučuje za štampu */
+const PAY_QR_MIN = 92;
 const COLUMN_GAP = 16;
 
 /** Definicija PDF dokumenta (bez učitavanja slika) — odvojeno radi testova i pregleda */
@@ -76,6 +79,16 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
         paddingLeft: () => 2,
         paddingRight: () => 2,
       };
+    if (style.table === "soft")
+      return {
+        hLineWidth: (i: number, node: { table: { body: unknown[] } }) => (i === 0 || i === node.table.body.length ? 0 : 0.5),
+        vLineWidth: () => 0,
+        hLineColor: () => "#e5e7eb",
+        paddingTop: () => 3,
+        paddingBottom: () => 3,
+        paddingLeft: () => 5,
+        paddingRight: () => 5,
+      };
     if (striped)
       return {
         hLineWidth: () => 0,
@@ -89,7 +102,7 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
     return { hLineWidth, vLineWidth: () => 0.5, hLineColor: () => "#aaa", vLineColor: () => "#aaa", paddingTop: () => 1, paddingBottom: () => 1 };
   };
   // Zaglavlje tabele u boji naglaska: svetla pozadina ili (senčene tabele) puna boja i beli tekst
-  const headFill = striped ? { fillColor: accent } : style.table === "lines" ? {} : { fillColor: accent, fillOpacity: 0.08 };
+  const headFill = striped ? { fillColor: accent } : style.table === "lines" ? {} : { fillColor: accent, fillOpacity: style.table === "soft" ? 0.13 : 0.08 };
   const headColor = striped ? "#ffffff" : accent;
   const head = (text: string, alignment = "left") => ({ text, bold: true, alignment, color: headColor, ...headFill });
 
@@ -103,6 +116,12 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
         ],
         margin,
       };
+    if (style.titles === "bar")
+      return {
+        table: { widths: ["*"], body: [[{ text, bold: true, color: accent, margin: [6, 1, 0, 1] }]] },
+        layout: { hLineWidth: () => 0, vLineWidth: (i: number) => (i === 0 ? 3 : 0), vLineColor: () => accent, paddingLeft: () => 0, paddingTop: () => 0, paddingBottom: () => 0 },
+        margin,
+      };
     return { text, bold: true, color: accent, margin };
   };
 
@@ -110,28 +129,31 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
   const inkOf = (c: PartColor, onBand = false) => (onBand ? "#ffffff" : c === "accent" ? accent : c === "muted" ? "#666666" : undefined);
   const partsFor = (s: SpecSection) => partsOf(t, s);
 
-  /** Redovi teksta dela (logo i QR kod na svom mestu) */
-  const lineNodes = (s: SpecSection, w: number, opts: { onBand?: boolean; skip?: (l: ResolvedLine) => boolean } = {}) =>
+  /** Jedan red teksta (ili logo) kao pdfmake čvor */
+  const lineNode = (s: SpecSection, l: ResolvedLine, w: number, onBand = false): unknown => {
+    if (l.kind === "logo") {
+      if (!logoBase64) return null;
+      const h = { small: 40, normal: 60, large: 85 }[l.size];
+      return { image: logoBase64, fit: [Math.min(h * 3, w), h], alignment: s.align, margin: [0, 0, 0, 4] };
+    }
+    if (l.kind !== "text") return null; // QR kodovi: u svom delu
+    const runs: unknown[] = [];
+    l.runs.forEach((r, i) => {
+      if (i > 0) runs.push({ text: " · ", color: onBand ? "#ffffff" : "#888888", fontSize: SIZE_PT[r.size] });
+      runs.push({ text: r.text, fontSize: SIZE_PT[r.size], bold: r.bold, italics: r.italic, color: inkOf(r.color, onBand), ...(r.key === "url" && vars.link ? { link: vars.link } : {}) });
+    });
+    return { text: runs, alignment: s.align, margin: [0, 0, 0, 1] };
+  };
+  /** Redovi teksta dela (logo na svom mestu) */
+  const lineNodes = (s: SpecSection, w: number, opts: { onBand?: boolean } = {}) =>
     resolveLines(s.key, partsFor(s), vars)
-      .filter((l) => !opts.skip?.(l))
-      .map((l) => {
-        if (l.kind === "logo") {
-          if (!logoBase64) return null;
-          const h = { small: 40, normal: 60, large: 85 }[l.size];
-          return { image: logoBase64, fit: [Math.min(h * 3, w), h], alignment: s.align, margin: [0, 0, 0, 4] };
-        }
-        if (l.kind === "code") return qrNode(l.size, s.align);
-        const runs: unknown[] = [];
-        l.runs.forEach((r, i) => {
-          if (i > 0) runs.push({ text: " · ", color: opts.onBand ? "#ffffff" : "#888888", fontSize: SIZE_PT[r.size] });
-          runs.push({ text: r.text, fontSize: SIZE_PT[r.size], bold: r.bold, italics: r.italic, color: inkOf(r.color, opts.onBand), ...(r.key === "url" && vars.link ? { link: vars.link } : {}) });
-        });
-        return { text: runs, alignment: s.align, margin: [0, 0, 0, 1] };
-      })
+      .map((l) => lineNode(s, l, w, opts.onBand))
       .filter(Boolean) as unknown[];
 
   const qrSize = { small: 64, normal: 84, large: 110 } as const;
-  const qrNode = (size: PartSize, align: string) => ({ qr: params.shareUrl ?? "", fit: qrSize[size], eccLevel: "M", foreground: "#000000", alignment: align, margin: [0, 0, 0, 4] });
+  const qrNode = (value: string, fit: number, align: string) => ({ qr: value, fit, eccLevel: "M", foreground: "#000000", alignment: align, margin: [0, 0, 0, 2] });
+  const qrSettings = { ...DEFAULT_QR, ...t.qr };
+  const pay = qrSettings.mode !== "link" ? paymentQrOf(params, facility, qrSettings, m.period) : null;
 
   const moneyRow = (r: MoneyRow, cols: ResolvedColumn[], highlight = false) => {
     const hl = highlight ? { fillColor: accent, color: "#ffffff" } : {};
@@ -225,6 +247,14 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
       const stack = lineNodes(s, w - (band ? 16 : 0), { onBand: band });
       if (!stack.length) return [];
       if (band) return [{ table: { widths: ["*"], body: [[{ stack, fillColor: accent, margin: [8, 8, 8, 8] }]] }, layout: "noBorders", margin: [0, 0, 0, 10] }];
+      if (style.header === "card")
+        return [
+          {
+            table: { widths: ["*"], body: [[{ stack, fillColor: accent, fillOpacity: 0.07, margin: [8, 7, 8, 7] }]] },
+            layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => accent, vLineColor: () => accent },
+            margin: [0, 0, 0, 10],
+          },
+        ];
       return [
         { stack, margin: [0, 0, 0, 4] },
         // Linija u boji naglaska ispod zaglavlja
@@ -255,7 +285,36 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
       return [...titled(s, w), itemsTable(s, m.physioItems, m.physioRSD, false)];
     },
     items: (s, w) => [...titled(s, w), itemsTable(s, m.costItems, m.costsRSD, t.groupItems)],
-    totals: (s, w) => [...titled(s, w, [0, 10, 0, 5]), { ...moneyTable(s, [...m.finalRows, m.grandTotal], "grand"), margin: [0, 0, 0, 15] }],
+    totals: (s, w) => [
+      ...titled(s, w, [0, 10, 0, 5]),
+      { ...moneyTable(s, [...m.finalRows, m.grandTotal], "grand"), margin: [0, 0, 0, style.total === "callout" ? 6 : 15] },
+      // Veliki okvir sa iznosom za uplatu
+      ...(style.total === "callout"
+        ? [
+            {
+              unbreakable: true,
+              table: {
+                widths: ["*", "auto"],
+                body: [
+                  [
+                    { text: "ZA UPLATU", bold: true, color: "#ffffff", fontSize: fs, characterSpacing: 0.8, fillColor: accent, margin: [8, 8, 0, 6] },
+                    {
+                      stack: [
+                        { text: vars.totalRSD ?? "", bold: true, fontSize: fs + 5, color: "#ffffff", alignment: "right" },
+                        { text: `ili ${vars.totalEUR ?? ""}`, fontSize: fs - 1, color: "#ffffff", alignment: "right" },
+                      ],
+                      fillColor: accent,
+                      margin: [0, 6, 8, 6],
+                    },
+                  ],
+                ],
+              },
+              layout: "noBorders",
+              margin: [0, 0, 0, 15],
+            },
+          ]
+        : []),
+    ],
     note: (s, w) => {
       const lines = lineNodes(s, w);
       if (!lines.length || !vars.note) return [];
@@ -267,19 +326,50 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
       return [{ stack: [...titled(s, w, [0, 0, 0, 3]), ...lines], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
     qr: (s, w) => {
-      if (!params.shareUrl) return [];
-      const lines = resolveLines(s.key, partsFor(s), vars);
-      const codeAt = lines.findIndex((l) => l.kind === "code");
-      const code = lines[codeAt];
-      const rest = lineNodes(s, w - 100, { skip: (l) => l.kind === "code" });
-      const caption = [...titled(s, w, [0, 0, 0, 2]), ...rest];
-      // Široko mesto i kod prvi ili poslednji: kod levo ili desno od teksta; inače jedno ispod drugog
-      if (code && code.kind === "code" && w >= 260 && (codeAt === 0 || codeAt === lines.length - 1) && rest.length) {
-        const codeCol = { ...qrNode(code.size, "left"), width: qrSize[code.size] + 8 };
-        const textCol = { width: "*", stack: caption, margin: codeAt === 0 ? [8, 6, 0, 0] : [0, 6, 8, 0] };
-        return [{ unbreakable: true, columns: codeAt === 0 ? [codeCol, textCol] : [textCol, codeCol], columnGap: 4, margin: [0, 4, 0, 12] }];
+      // Dve grupe: kod za pregled (+ tekst i adresa) i kod za plaćanje (+ oznaka NBS IPS QR i tekst)
+      const showLink = qrSettings.mode !== "payment" && !!params.shareUrl;
+      const showPay = !!pay?.ok;
+      const groups: Array<{ id: "link" | "pay"; lines: ResolvedLine[] }> = [];
+      const into = (id: "link" | "pay", l: ResolvedLine) => {
+        if ((id === "link" && !showLink) || (id === "pay" && !showPay)) return;
+        let g = groups.find((x) => x.id === id);
+        if (!g) groups.push((g = { id, lines: [] }));
+        g.lines.push(l);
+      };
+      for (const l of resolveLines(s.key, partsFor(s), vars)) {
+        if (l.kind === "code") into("link", l);
+        else if (l.kind === "pay") into("pay", l);
+        else if (l.kind === "text") into(l.runs.some((r) => r.key === "payCaption") ? "pay" : "link", l);
       }
-      return [{ unbreakable: true, stack: [...titled(s, w, [0, 0, 0, 2]), ...lineNodes(s, w)], alignment: s.align, margin: [0, 4, 0, 12] }];
+      // Grupa bez koda (kod sakriven) se ne štampa
+      const withCode = groups.filter((g) => g.lines.some((l) => l.kind === "code" || l.kind === "pay"));
+      if (!withCode.length) return [];
+      // Dva koda jedan pored drugog samo kad ima mesta; inače jedan ispod drugog
+      const sideBySide = withCode.length > 1 && w >= 300;
+      const colW = sideBySide ? (w - 12) / 2 : w;
+      // Kod za plaćanje: najmanje ~3,2 cm (moduli od 2 pt), da ga aplikacije banaka pouzdano čitaju
+      const codeFit = (size: PartSize, payCode = false) => (payCode ? Math.max(PAY_QR_MIN, qrSize[size] + 16) : Math.min(qrSize[size], Math.max(56, colW - 8)));
+      const codeOf = (g: (typeof withCode)[number], l: ResolvedLine & { size: PartSize }) =>
+        g.id === "pay"
+          ? { stack: [qrNode(pay!.ok ? pay!.text : "", codeFit(l.size, true), s.align), { text: "NBS IPS QR", fontSize: 6.5, bold: true, characterSpacing: 0.4, color: "#333", alignment: s.align, margin: [0, 0, 0, 3] }] }
+          : qrNode(params.shareUrl!, codeFit(l.size), s.align);
+      const groupNode = (g: (typeof withCode)[number]) => {
+        const codeAt = g.lines.findIndex((l) => l.kind === "code" || l.kind === "pay");
+        const code = g.lines[codeAt] as ResolvedLine & { size: PartSize };
+        // Na uskom mestu sa dva koda adresa linka se ne štampa (preduga je)
+        const lines = g.lines.filter((l) => !(withCode.length > 1 && !sideBySide && l.kind === "text" && l.runs.every((r) => r.key === "url")));
+        const at = lines.indexOf(code);
+        const text = lines.filter((_, i) => i !== at).map((l) => lineNode(s, l, colW - qrSize[code.size] - 12)).filter(Boolean);
+        // Jedna grupa na širokom mestu: kod levo ili desno od teksta
+        if (withCode.length === 1 && w >= 260 && text.length && (at === 0 || at === lines.length - 1)) {
+          const codeCol = { ...codeOf(g, code), width: codeFit(code.size, g.id === "pay") + 8 };
+          const textCol = { width: "*", stack: text, margin: at === 0 ? [8, 6, 0, 0] : [0, 6, 8, 0] };
+          return { columns: at === 0 ? [codeCol, textCol] : [textCol, codeCol], columnGap: 4 };
+        }
+        return { stack: lines.map((l, i) => (i === at ? codeOf(g, code) : lineNode(s, l, colW))).filter(Boolean), alignment: s.align, margin: [0, 0, 0, 6] };
+      };
+      const body = sideBySide ? { columns: withCode.map((g) => ({ width: "*", ...groupNode(g) })), columnGap: 12 } : { stack: withCode.map(groupNode) };
+      return [{ unbreakable: true, stack: [...titled(s, w, [0, 0, 0, 3]), body], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
     signatures: (s, w) => {
       const sigs = partsFor(s).filter((p) => p.enabled && partGroupOf(s.key, p.key) === "signature" && fill(p.text));
@@ -349,6 +439,8 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
   return {
     pageSize: "A4",
     pageMargins: [40, 50, 40, 50],
+    // Traka u boji naglaska na vrhu svake strane
+    ...(style.stripe ? { background: () => ({ canvas: [{ type: "rect", x: 0, y: 0, w: 595.28, h: 10, color: accent }] }) } : {}),
     content: content as Content[],
     // Podnožje je funkcija (broj strane), pa se pismo primenjuje ovde
     footer: (page: number, pages: number) =>

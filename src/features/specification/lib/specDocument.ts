@@ -2,7 +2,8 @@
 // (generateSpecificationPDF) i za javnu stranicu (QR kod / link iz mejla).
 import { formatDay } from "@shared/lib/calendarDay";
 import type { Facility } from "@entities/facility/facility";
-import type { FillVars, SpecTemplate } from "@entities/spec-template/specTemplate";
+import { fillTitle, type FillVars, type SpecTemplate } from "@entities/spec-template/specTemplate";
+import { buildIpsQr } from "./ipsQr";
 
 export interface SpecDocItem {
   formattedName: string;
@@ -170,4 +171,17 @@ export function fillVarsOf(doc: SpecDocument, period: string, facility: Partial<
     note: (doc.note ?? "").trim(),
     link: link ?? "",
   };
+}
+
+/** Sadržaj NBS IPS QR koda za plaćanje ovog dokumenta (ili razlog zašto ne može) */
+export function paymentQrOf(doc: SpecDocument, facility: Partial<Facility>, qr: { paymentCode: string; purpose: string }, period: string) {
+  const vars = fillVarsOf(doc, period, facility);
+  return buildIpsQr({
+    account: facility.bankAccount ?? "",
+    name: facility.name ?? "",
+    place: facility.city ?? "",
+    amountRSD: Number(doc.totalRSD) || 0,
+    code: qr.paymentCode,
+    purpose: fillTitle(qr.purpose, vars),
+  });
 }

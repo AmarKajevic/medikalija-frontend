@@ -1,7 +1,7 @@
 // Elementi delova šablona pretvoreni u ono što se štampa: redovi teksta (sa logom i QR kodom
 // na svom mestu), kolone i redovi tabela. Isto za PDF i za pregled na mreži.
 import { fillLine, fillTitle, type FillVars } from "@entities/spec-template/specTemplate";
-import { partDef, partGroupOf, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
+import { partDef, partGroupOf, partLabel, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
 import type { MoneyRow } from "./specDocument";
 
 export interface LineRun {
@@ -11,29 +11,41 @@ export interface LineRun {
   bold: boolean;
   italic: boolean;
   color: PartColor;
+  /** Samo u uređivaču: polje nije upisano, prikazuje se bledo da bi moglo da se klikne */
+  empty?: boolean;
 }
 
-export type ResolvedLine = { kind: "text"; runs: LineRun[] } | { kind: "logo"; size: PartSize } | { kind: "code"; size: PartSize };
+/** "code" = QR kod za pregled na mreži, "pay" = QR kod za plaćanje (NBS IPS QR) */
+export type ResolvedLine = { kind: "text"; runs: LineRun[] } | { kind: "logo" | "code" | "pay"; size: PartSize; key: string };
 
 /**
  * Redovi teksta redom; element "u istom redu" se nadovezuje na prethodni (i kad je prethodni
  * prazan ostaje u svom lancu, pa npr. mesto bez adrese ne prelazi u red podnaslova).
  */
-export function resolveLines(section: string, parts: SpecPart[], vars: FillVars): ResolvedLine[] {
+export function resolveLines(section: string, parts: SpecPart[], vars: FillVars, opts: { showEmpty?: boolean } = {}): ResolvedLine[] {
   const lines: ResolvedLine[] = [];
   let chain: { kind: "text"; runs: LineRun[] } | null = null;
   for (const p of parts) {
-    if (!p.enabled || partGroupOf(section, p.key) !== "line") continue;
+    if (partGroupOf(section, p.key) !== "line") continue;
+    // Sakriven element koji počinje red završava i prethodni red
+    if (!p.enabled) {
+      if (!p.inline) chain = null;
+      continue;
+    }
     const def = partDef(section, p.key);
     if (def?.noText) {
-      lines.push({ kind: p.key === "code" ? "code" : "logo", size: p.size });
+      lines.push({ kind: p.key === "code" ? "code" : p.key === "pay" ? "pay" : "logo", size: p.size, key: p.key });
       chain = null;
       continue;
     }
-    const text = fillLine(p.text, vars);
+    let text = fillLine(p.text, vars);
     if (!p.inline) chain = null;
-    if (!text) continue;
-    const run: LineRun = { key: p.key, text, size: p.size, bold: p.bold, italic: p.italic, color: p.color };
+    const empty = !text;
+    if (empty) {
+      if (!opts.showEmpty) continue;
+      text = `${partLabel(section, p)} (nije upisano)`;
+    }
+    const run: LineRun = { key: p.key, text, size: p.size, bold: p.bold, italic: p.italic, color: p.color, ...(empty ? { empty } : {}) };
     if (chain) chain.runs.push(run);
     else {
       chain = { kind: "text", runs: [run] };

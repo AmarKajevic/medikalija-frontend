@@ -1,6 +1,6 @@
 // Javni pregled specifikacije (QR kod / link iz mejla): snimak dokumenta po šablonu, bez prijave.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { renderWithProviders } from "../../test/render";
 import { DEFAULT_FACILITY } from "@entities/facility/facility";
@@ -72,6 +72,26 @@ describe("SharedSpecificationPage", () => {
     expect(screen.getByText("Uplatiti 100,00 RSD na 160-1")).toBeInTheDocument();
     expect(screen.getByText("RAČUN")).toBeInTheDocument();
     expect(screen.getByText("Andol")).toBeInTheDocument();
+  });
+
+  it("plaćanje: NBS IPS QR kod i podaci za nalog; bez ispravnog računa okvira nema", async () => {
+    const paid = { ...snapshot, totalRSD: 121790, facility: { ...snapshot.facility, city: "Novi Sad", bankAccount: "845-0000000404849-87" }, template: { ...DEFAULT_SPEC_TEMPLATE, qr: { mode: "payment", paymentCode: "221", purpose: "Smeštaj {korisnik}" } } };
+    api.get.mockImplementation(async (url: string) => (url.startsWith("/api/public/spec/") ? { data: { snapshot: paid, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }));
+    const { unmount } = render();
+    const pay = await screen.findByRole("region", { name: "Plaćanje" });
+    expect(within(pay).getByRole("img", { name: "NBS IPS QR kod za plaćanje" })).toBeInTheDocument();
+    expect(within(pay).getByText("845-0000000404849-87")).toBeInTheDocument();
+    expect(within(pay).getByText("Smeštaj Milica Jovanović")).toBeInTheDocument();
+    expect(within(pay).getByRole("button", { name: "Kopiraj: Račun primaoca" })).toBeInTheDocument();
+    unmount();
+
+    api.get.mockImplementation(async (url: string) =>
+      url.startsWith("/api/public/spec/") ? { data: { snapshot: { ...paid, facility: { ...paid.facility, bankAccount: "845-0000000404849-88" } }, expiresAt: "2027-01-31T00:00:00Z" } } : { data: { facility: DEFAULT_FACILITY } }
+    );
+    render();
+    await screen.findByRole("heading", { name: "Milica Jovanović" });
+    expect(screen.queryByRole("region", { name: "Plaćanje" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/kontrolni broj/)).not.toBeInTheDocument();
   });
 
   it("istekao link: jasna poruka", async () => {
