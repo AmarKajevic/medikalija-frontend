@@ -302,23 +302,36 @@ describe("stručni dokumenti po obrascima", () => {
     } as SocialDocument;
     api.post.mockImplementation(async (url: string) => ({ data: { document: url.endsWith("/reopen") ? { ...finalDoc, status: "draft", finalizedAt: null, updatedAt: "2026-12-07T00:00:00.000Z" } : { ...finalDoc } } }));
     api.put.mockResolvedValue({ data: { document: { ...finalDoc, status: "draft" } } });
-    const { user } = renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="assessment" document={finalDoc} canWrite />);
+    const onClose = vi.fn();
+    const { user } = renderWithProviders(<SocialDocumentDialog open onClose={onClose} patientId="p1" patientName="P" type="assessment" document={finalDoc} canWrite />);
     expect(screen.getByLabelText("Potrebe korisnika")).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Izmena podataka" }));
-    await user.click(within(screen.getByRole("dialog", { name: /Izmeniti podatke/ })).getByRole("button", { name: "Izmeni podatke" }));
-    expect(api.post).toHaveBeenCalledWith("/api/social/documents/d3/reopen");
-    await waitFor(() => expect(screen.getByLabelText("Potrebe korisnika")).toBeEnabled());
+    // "Izmeni" otključava polja odmah, tu gde je korisnik — bez poziva serveru
+    await user.click(screen.getByRole("button", { name: "Izmeni" }));
+    expect(screen.getByLabelText("Potrebe korisnika")).toBeEnabled();
+    expect(api.post).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText("Potrebe korisnika"), " i oblačenju");
-    await user.click(screen.getByRole("button", { name: "Zaključi" }));
-    await user.click(within(screen.getByRole("dialog", { name: /Zaključiti/ })).getByRole("button", { name: "Zaključi" }));
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/social/documents/d3", expect.objectContaining({ expectedUpdatedAt: "2026-12-07T00:00:00.000Z" })));
-    expect(api.post).toHaveBeenLastCalledWith("/api/social/documents/d3/finalize");
+    await user.click(screen.getByRole("button", { name: "Sačuvaj izmene" }));
+    // Čuvanje: otvori → sačuvaj → ponovo zaključi (dokument ostaje zaključen)
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/api/social/documents/d3/finalize"));
+    expect(api.post).toHaveBeenCalledWith("/api/social/documents/d3/reopen");
+    expect(api.put).toHaveBeenCalledWith("/api/social/documents/d3", expect.objectContaining({ expectedUpdatedAt: "2026-12-07T00:00:00.000Z", sections: expect.objectContaining({ needs: "Pomoć pri kupanju i oblačenju" }) }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("dugme Izmeni u spisku otvara zaključen dokument spreman za izmenu; Odustani vraća", async () => {
+    const finalDoc = { _id: "d5", updatedAt: "x", type: "assessment", date: "2026-11-05T00:00:00.000Z", status: "final", sections: { needs: "A" }, supportLevel: 0, participants: "", goals: [], nextReview: null, author: null, finalizedBy: null, finalizedAt: null } as unknown as SocialDocument;
+    const { user } = renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="assessment" document={finalDoc} canWrite startEditing />);
+    expect(screen.getByLabelText("Potrebe korisnika")).toBeEnabled();
+    await user.type(screen.getByLabelText("Potrebe korisnika"), "B");
+    await user.click(screen.getByRole("button", { name: "Odustani" }));
+    expect(screen.getByLabelText("Potrebe korisnika")).toBeDisabled();
+    expect(screen.getByLabelText("Potrebe korisnika")).toHaveValue("A");
   });
 
   it("bez prava pisanja nema izmene podataka", () => {
     const finalDoc = { _id: "d4", updatedAt: "", type: "assessment", date: "2026-11-05T00:00:00.000Z", status: "final", sections: {}, supportLevel: 0, participants: "", goals: [], nextReview: null, author: null, finalizedBy: null, finalizedAt: null } as unknown as SocialDocument;
     renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="assessment" document={finalDoc} canWrite={false} />);
-    expect(screen.queryByRole("button", { name: "Izmena podataka" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Izmeni" })).not.toBeInTheDocument();
   });
 });
 
