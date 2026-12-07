@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPackageOpen, LuPhone, LuPlus, LuUserPen } from "react-icons/lu";
+import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPackageOpen, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
 import Badge from "@shared/ui/badge/Badge";
 import Button from "@shared/ui/button/Button";
 import Avatar from "@shared/ui/avatar/Avatar";
@@ -31,6 +31,8 @@ interface Props {
   /** Raspored perioda (20 godina): uprava i socijalni radnik */
   canViewSchedule?: boolean;
   onOpenSpecification: () => void;
+  /** Vanstandardni period specifikacije — posebno dugme, svoj prozor */
+  onOpenNonStandard?: () => void;
   /** Porodično stanje (nega); bez njega se stavka ne prikazuje */
   onOpenFamilyStock?: () => void;
   /** Uprava i socijalni radnik: otpust; bez njega se stavka ne prikazuje */
@@ -43,7 +45,7 @@ interface Props {
   actions?: ReactNode;
 }
 
-export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenFamilyStock, onDischarge, onReadmit, onEdit, actions }: Props) {
+export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenNonStandard, onOpenFamilyStock, onDischarge, onReadmit, onEdit, actions }: Props) {
   const discharged = !!patient.dischargeDate;
 
   const menu: ActionMenuItem[] = [
@@ -101,6 +103,11 @@ export default function PatientHeader({ patient, canManage, canViewSchedule = ca
           {discharged && onReadmit && (
             <Button size="sm" onClick={onReadmit} startIcon={<LuLogIn className="h-4 w-4" />}>
               Ponovni prijem
+            </Button>
+          )}
+          {canManage && !discharged && onOpenNonStandard && (
+            <Button size="sm" variant="outline" onClick={onOpenNonStandard} startIcon={<LuCalendarRange className="h-4 w-4" />} title="Specifikacija za ručno izabrane datume, van redovnih perioda">
+              Vanstandardni period
             </Button>
           )}
           {canManage && !discharged && (

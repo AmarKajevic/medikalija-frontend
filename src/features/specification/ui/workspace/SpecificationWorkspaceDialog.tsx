@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBedDouble, LuCalendarClock, LuCalendarRange, LuHistory } from "react-icons/lu";
+import { LuBedDouble, LuCalendarClock, LuHistory } from "react-icons/lu";
 import Button from "@shared/ui/button/Button";
 import Dialog from "@shared/ui/dialog/Dialog";
 import Tabs from "@shared/ui/tabs/Tabs";
@@ -26,6 +26,8 @@ interface Props {
   patientName: string;
   /** Sklonjen prozor ostaje u memoriji: posle "Nastavi" sve je kako je ostavljeno */
   keepMounted?: boolean;
+  /** Vanstandardni period se otvara posebnim dugmetom, u svom (rasterećenom) prozoru */
+  mode?: "regular" | "nonstandard";
 }
 
 type PeriodTab = "billing" | "active" | "nonstandard" | "other";
@@ -46,7 +48,7 @@ const inPeriod = (spec: Specification, performedAt: string) => {
 // (tekući) je samo informacija — za njega se smeštaj naplaćuje unapred i ne bira se ručno.
 // "Ručno izaberi period" / "Promeni period" biraju period specifikacije; smeštaj za period
 // je tada sam period posle njega. U prvom periodu (još nema isteklog) radi se u tekućem periodu.
-export default function SpecificationWorkspaceDialog({ open, onClose, patientId, patientName, keepMounted = false }: Props) {
+export default function SpecificationWorkspaceDialog({ open, onClose, patientId, patientName, keepMounted = false, mode = "regular" }: Props) {
   const live = open || keepMounted;
   const active = usePatientSpecification(live ? patientId : "");
   const billing = useBillingPeriodSpecification(live ? patientId : "");
@@ -70,8 +72,8 @@ export default function SpecificationWorkspaceDialog({ open, onClose, patientId,
       tried.current.clear();
       return setTab(null);
     }
-    if (tab === null && !billing.isLoading) setTab(billing.data ? "billing" : "active");
-  }, [live, tab, billing.isLoading, billing.data]);
+    if (tab === null && !billing.isLoading) setTab(mode === "nonstandard" ? "nonstandard" : billing.data ? "billing" : "active");
+  }, [live, tab, billing.isLoading, billing.data, mode]);
 
   const billingSpec = billing.data ?? null;
   // Ručni izbor: svi raniji periodi od prijema (bez perioda specifikacije), od najnovijeg
@@ -122,7 +124,7 @@ export default function SpecificationWorkspaceDialog({ open, onClose, patientId,
   const period = shownTab === "other" ? "other" : shownTab === "nonstandard" ? "nonstandard" : shownTab === "billing" && billingSpec ? "billing" : "active";
 
   return (
-    <Dialog open={open} onClose={onClose} size="full" title="Specifikacija" description={patientName} keepMounted={keepMounted}>
+    <Dialog open={open} onClose={onClose} size="full" title={mode === "nonstandard" ? "Vanstandardni period specifikacije" : "Specifikacija"} description={patientName} keepMounted={keepMounted}>
       {loading ? (
         <PageLoader label="Učitavanje specifikacije..." />
       ) : active.isError ? (
@@ -131,43 +133,9 @@ export default function SpecificationWorkspaceDialog({ open, onClose, patientId,
         <EmptyState title="Nema aktivne specifikacije" description="Pacijent je otpušten. Ranije specifikacije su dostupne u istoriji." />
       ) : (
         <div className="flex min-h-full flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Tabs
-            className="min-w-0"
-            scrollable={false}
-            value={shownTab ?? "active"}
-            onChange={setTab}
-            items={[
-              ...(billingSpec
-                ? [{ value: "billing" as const, label: "Period specifikacije", suffix: <PeriodDates start={billingSpec.startDate} end={billingSpec.endDate} /> }]
-                : // Prvi period: još nema isteklog, pa se radi u tekućem
-                  [{ value: "active" as const, label: "Tekući period specifikacije", suffix: <PeriodDates start={active.data.startDate} end={active.data.endDate} /> }]),
-              ...(otherPeriods.length > 0 ? [{ value: "other" as const, label: "Izaberi period", count: otherPeriods.length }] : []),
-            ]}
-          />
-            {/* Vanstandardni period: posebno, uočljivo dugme (ručni datumi van redovnih perioda) */}
-            <button
-              type="button"
-              onClick={() => setTab("nonstandard")}
-              aria-pressed={shownTab === "nonstandard"}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-                shownTab === "nonstandard"
-                  ? "bg-warning-500 text-white shadow-theme-xs hover:bg-warning-600"
-                  : "border border-warning-300 bg-warning-50 text-warning-700 hover:bg-warning-100 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-300"
-              }`}
-            >
-              <LuCalendarRange className="h-4 w-4" />
-              Vanstandardni period specifikacije
-            </button>
-            {/* Dugmad biraju period specifikacije; smeštaj za period ide sam za njim (samo informacija) */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="xs" variant="outline" startIcon={<LuCalendarClock className="h-3.5 w-3.5" />} onClick={() => setPeriodAction("manual")} title="Ručno unesite datume perioda specifikacije">
-                Ručno izaberi period
-              </Button>
-              <Button size="xs" variant="outline" startIcon={<LuHistory className="h-3.5 w-3.5" />} onClick={() => setPeriodAction("history")} title="Izaberite drugi period specifikacije">
-                Promeni period
-              </Button>
-              {/* Samo informacija (ne klikće se), ali plavo da bude uočljivo */}
+          {mode === "regular" && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {/* Prvo smeštaj za period (samo informacija, ne klikće se), pa period specifikacije */}
               <span
                 className="inline-flex items-center gap-1.5 rounded-lg border border-blue-light-300 bg-blue-light-50 px-2.5 py-1.5 text-sm text-blue-light-700 shadow-theme-xs dark:border-blue-light-500/40 dark:bg-blue-light-500/15 dark:text-blue-light-300"
                 title="Period posle perioda specifikacije — smeštaj se za njega naplaćuje unapred. Ne menja se ručno."
@@ -179,8 +147,30 @@ export default function SpecificationWorkspaceDialog({ open, onClose, patientId,
                 </strong>
                 <span className="text-xs text-blue-light-600 dark:text-blue-light-400">· naplaćuje se unapred</span>
               </span>
+              <Tabs
+                className="min-w-0"
+                scrollable={false}
+                value={shownTab ?? "active"}
+                onChange={setTab}
+                items={[
+                  ...(billingSpec
+                    ? [{ value: "billing" as const, label: "Period specifikacije", suffix: <PeriodDates start={billingSpec.startDate} end={billingSpec.endDate} /> }]
+                    : // Prvi period: još nema isteklog, pa se radi u tekućem
+                      [{ value: "active" as const, label: "Tekući period specifikacije", suffix: <PeriodDates start={active.data.startDate} end={active.data.endDate} /> }]),
+                  ...(otherPeriods.length > 0 ? [{ value: "other" as const, label: "Izaberi period", count: otherPeriods.length }] : []),
+                ]}
+              />
+              {/* Dugmad biraju period specifikacije; smeštaj za period ide sam za njim */}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="xs" variant="outline" startIcon={<LuCalendarClock className="h-3.5 w-3.5" />} onClick={() => setPeriodAction("manual")} title="Ručno unesite datume perioda specifikacije">
+                  Ručno izaberi period
+                </Button>
+                <Button size="xs" variant="outline" startIcon={<LuHistory className="h-3.5 w-3.5" />} onClick={() => setPeriodAction("history")} title="Izaberite drugi period specifikacije">
+                  Promeni period
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
           <PeriodActionDialogs patientId={patientId} open={periodAction} onClose={() => setPeriodAction(null)} onActivated={() => setTab("billing")} />
           {shownTab === "other" && (
             <div className="flex flex-wrap items-center gap-2">
