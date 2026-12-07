@@ -83,6 +83,7 @@ const ACTION_LABEL: Record<string, string> = {
   "document.create": "Napravljen dokument",
   "document.update": "Izmenjen nacrt",
   "document.finalize": "Zaključen dokument",
+  "document.reopen": "Zaključen dokument otvoren za izmene",
   "document.delete": "Obrisan nacrt",
   "template.fill": "Popunjen šablon",
 };

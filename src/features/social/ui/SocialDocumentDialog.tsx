@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useId, useState } from "react";
-import { LuFileText, LuLock, LuTrash2 } from "react-icons/lu";
+import { LuFileText, LuLock, LuPencil, LuTrash2 } from "react-icons/lu";
 import Dialog, { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import Button from "@shared/ui/button/Button";
 import Badge from "@shared/ui/badge/Badge";
@@ -20,6 +20,7 @@ import {
   SUPPORT_LEVELS,
   useDeleteDocument,
   useFinalizeDocument,
+  useReopenDocument,
   useSaveDocument,
 } from "@features/social/dossier";
 import { formForDoc } from "@features/social/forms/catalog";
@@ -74,7 +75,9 @@ function toInput(type: DocType, doc: SocialDocument | null | undefined, admissio
 
 // Stručni dokument socijalnog radnika — delovi su isti kao na obrascu doma, pa se tekst upisuje tačno
 // na svoje mesto u Word obrascu. Nacrt se menja; zaključen dokument je zapis (pregled i obrazac).
-export default function SocialDocumentDialog({ open, onClose, patientId, patientName, type, document: doc, canWrite, admissionDate }: Props) {
+export default function SocialDocumentDialog({ open, onClose, patientId, patientName, type, document: docProp, canWrite, admissionDate }: Props) {
+  // Trenutno stanje dokumenta (posle čuvanja ili "Izmene podataka" — bez ponovnog otvaranja)
+  const [doc, setDoc] = useState(docProp);
   const formId = useId();
   const id = useId();
   const meta = DOC_TYPES[type];
@@ -82,9 +85,10 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
   const save = useSaveDocument(patientId);
   const finalize = useFinalizeDocument(patientId);
   const remove = useDeleteDocument(patientId);
+  const reopen = useReopenDocument(patientId);
   const [initial, setInitial] = useState<DocumentInput>(() => toInput(type, doc, admissionDate));
   const [form, setForm] = useState<DocumentInput>(initial);
-  const [confirm, setConfirm] = useState<"finalize" | "delete" | "discard" | null>(null);
+  const [confirm, setConfirm] = useState<"finalize" | "delete" | "discard" | "reopen" | null>(null);
   const [preview, setPreview] = useState<{ file: Blob; missing: string[] } | null>(null);
   const [building, setBuilding] = useState(false);
   const readOnly = !canWrite || doc?.status === "final";
@@ -96,7 +100,8 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
   // Pri otvaranju: podaci dokumenta (ne dira formu dok je otvorena)
   useEffect(() => {
     if (!open) return;
-    const next = toInput(type, doc, admissionDate);
+    setDoc(docProp);
+    const next = toInput(type, docProp, admissionDate);
     setInitial(next);
     setForm(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- samo pri otvaranju
@@ -106,7 +111,24 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
   const set = (patch: Partial<DocumentInput>) => setForm((f) => ({ ...f, ...patch }));
   const setSection = (key: string, value: string) => set({ sections: { ...form.sections, [key]: value } });
 
-  const persist = () => save.mutateAsync({ id: doc?._id, type, input: form, expectedUpdatedAt: doc?.updatedAt });
+  const persist = async () => {
+    const saved = await save.mutateAsync({ id: doc?._id, type, input: form, expectedUpdatedAt: doc?.updatedAt });
+    setDoc(saved);
+    return saved;
+  };
+
+  // Izmena podataka: zaključen dokument se otvara za ispravke, pa se ponovo zaključuje
+  const onReopen = async () => {
+    if (!doc) return;
+    try {
+      setDoc(await reopen.mutateAsync(doc._id));
+      notify.success("Dokument je otvoren za izmene. Kad ispravite podatke, kliknite „Zaključi”.");
+    } catch (err) {
+      notify.error(err);
+    } finally {
+      setConfirm(null);
+    }
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -198,9 +220,16 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
               </Button>
             )}
             {readOnly ? (
-              <Button size="sm" onClick={onClose}>
-                Zatvori
-              </Button>
+              <>
+                {canWrite && doc?.status === "final" && (
+                  <Button variant="outline" size="sm" startIcon={<LuPencil className="h-4 w-4" />} onClick={() => setConfirm("reopen")}>
+                    Izmena podataka
+                  </Button>
+                )}
+                <Button size="sm" onClick={onClose}>
+                  Zatvori
+                </Button>
+              </>
             ) : (
               <>
                 <Button variant="outline" size="sm" type="submit" form={formId} loading={save.isPending && !confirm && !building}>
@@ -218,7 +247,7 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
           {doc?.status === "final" && (
             <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/[0.03] dark:text-gray-400">
               Zaključeno {formatDay(doc.finalizedAt)}
-              {doc.finalizedBy && ` · ${doc.finalizedBy.name} ${doc.finalizedBy.lastName}`}. Zaključen dokument se ne menja — za promene napravite novi.
+              {doc.finalizedBy && ` · ${doc.finalizedBy.name} ${doc.finalizedBy.lastName}`}.{canWrite ? " Ako je nešto pogrešno uneto, kliknite „Izmena podataka”." : ""}
             </p>
           )}
           <fieldset disabled={readOnly} className="space-y-5">
@@ -295,10 +324,20 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
         title={`Zaključiti: ${meta.label}?`}
         description={
           meta.scale
-            ? "Zaključen dokument postaje zapis u dosijeu i više se ne menja, a izračunat stepen podrške prelazi u karton korisnika."
-            : "Zaključen dokument postaje zapis u dosijeu i više se ne menja. Za kasnije promene pravi se novi dokument."
+            ? "Zaključen dokument postaje zapis u dosijeu, a izračunat stepen podrške prelazi u karton korisnika. Greške se kasnije ispravljaju dugmetom „Izmena podataka”."
+            : "Zaključen dokument postaje zapis u dosijeu. Greške se kasnije ispravljaju dugmetom „Izmena podataka”."
         }
         confirmText="Zaključi"
+      />
+      <ConfirmDialog
+        open={confirm === "reopen"}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => void onReopen()}
+        loading={reopen.isPending}
+        variant="primary"
+        title={`Izmeniti podatke: ${meta.label}?`}
+        description="Dokument se vraća u nacrt da biste ispravili greške. Posle izmena ga ponovo zaključite — izmena se beleži u istoriji kartona."
+        confirmText="Izmeni podatke"
       />
       <ConfirmDialog
         open={confirm === "discard"}
