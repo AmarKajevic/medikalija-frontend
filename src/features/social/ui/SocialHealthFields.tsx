@@ -10,7 +10,6 @@ import {
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
   PatientBasics,
-  PENSION_LABEL,
   SocialContact,
   SocialHealth,
   SocialProfileInput,
@@ -164,11 +163,8 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
           <Item label="10. Socijalni status:" htmlFor={f("socialStatus")}>
             <Input {...text("socialStatus")} placeholder="npr. penzioner" />
           </Item>
-          <Item label="Redovna lična primanja:" htmlFor={f("pensionType")}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select {...text("pensionType")}>{options(PENSION_LABEL, "Penzija — nije uneto")}</Select>
-              <Input {...text("incomeNote")} placeholder="npr. tuđa nega i pomoć" aria-label="Ostala primanja" />
-            </div>
+          <Item label="Redovna lična primanja:" htmlFor={f("incomeAmount")}>
+            <Input {...text("incomeAmount")} inputMode="decimal" maxLength={60} placeholder="iznos, npr. 38.500 dinara" />
           </Item>
         </div>
         <Item label="11. Zdravstveno osiguranje-osnov:" htmlFor={f("insuranceBasis")}>

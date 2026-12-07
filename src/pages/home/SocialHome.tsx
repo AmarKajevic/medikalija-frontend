@@ -45,9 +45,9 @@ import NewResidentDialog from "@features/social/ui/NewResidentDialog";
 type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null; createdAt?: string };
 
 /** Profil korisnika na socijalnoj sekciji (dosije, karton ili beleške) */
-const socialLink = (id: string, section: "documents" | "profile" | "notes" = "documents") => `${paths.patient(id)}?tab=social&social=${section}`;
-/** Dosije: deo "Prijem korisnika" ili "Procena" */
-const dossierLink = (id: string, part: "prijem" | "procena") => `${socialLink(id)}&dosije=${part}`;
+const socialLink = (id: string, section: "documents" | "profile" | "notes" = "profile") => `${paths.patient(id)}?tab=social&social=${section}`;
+/** Dosije: deo "Prijem korisnika" ili "Stručni postupak" */
+const dossierLink = (id: string, part: "prijem" | "procena") => `${socialLink(id, "documents")}&dosije=${part}`;
 
 type ListFilter = "active" | "new" | "discharged";
 

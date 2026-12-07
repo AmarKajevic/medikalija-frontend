@@ -138,7 +138,7 @@ export default function PatientPage() {
 
   const tabs = tabsFor(role);
   const tab = tabs.includes(params.get("tab") as TabKey) ? (params.get("tab") as TabKey) : tabs[0]!;
-  const socialSection = (["documents", "profile", "notes"] as const).find((s) => s === params.get("social")) ?? "documents";
+  const socialSection = (["documents", "profile", "notes"] as const).find((s) => s === params.get("social")) ?? "profile";
   // Dosije: obrasci za prijem korisnika ili procena (stručni rad i prestanak smeštaja)
   const dossierPart = params.get("dosije") === "procena" ? "assessment" : "admission";
   const patientName = `${patient.name} ${patient.lastName}`;
@@ -260,7 +260,7 @@ export default function PatientPage() {
                   canWrite={canWriteSocial && !discharged}
                   active={!discharged}
                   groups={dossierPart === "admission" ? ["admission"] : ["professional", "end"]}
-                  title={dossierPart === "admission" ? "Prijem korisnika" : "Procena i stručni rad"}
+                  title={dossierPart === "admission" ? "Prijem korisnika" : "Stručni postupak"}
                 />
             </div>
           )}

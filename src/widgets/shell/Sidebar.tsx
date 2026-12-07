@@ -100,7 +100,8 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
         }`}
       >
         <div className={`flex h-16 shrink-0 items-center border-b border-gray-100 dark:border-gray-800 ${collapsed ? "justify-center" : "px-5"}`}>
-          <Link to={paths.home} aria-label={`${facility.name} — početna`}>
+          {/* Širina ograničena na meni: naziv i opis se skraćuju/prelamaju, ne izlaze van */}
+          <Link to={paths.home} aria-label={`${facility.name} — početna`} className={collapsed ? "" : "block min-w-0 flex-1"}>
             <BrandMark collapsed={collapsed} />
           </Link>
         </div>
@@ -125,8 +126,10 @@ export default function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCl
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Meni">
           <div className="absolute inset-0 bg-gray-900/50" onClick={onCloseMobile} aria-hidden="true" />
           <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-theme-xl dark:bg-gray-900">
-            <div className="flex h-16 items-center justify-between border-b border-gray-100 px-5 dark:border-gray-800">
-              <BrandMark />
+            <div className="flex h-16 items-center justify-between gap-2 border-b border-gray-100 px-5 dark:border-gray-800">
+              <div className="min-w-0 flex-1">
+                <BrandMark />
+              </div>
               <button
                 type="button"
                 onClick={onCloseMobile}

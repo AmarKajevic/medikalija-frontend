@@ -20,7 +20,7 @@ import {
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
   missingInfo,
-  PAYER_LABEL,
+  payerLabel,
   PENSION_LABEL,
   PLACEMENT_LABEL,
   profileToInput,
@@ -254,7 +254,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
                       ? `${p.applicant.name || "podnosilac zahteva"} (podnosilac zahteva)`
                       : ""}
               </Item>
-              <Item label="Ko snosi troškove">{p?.payerNote || PAYER_LABEL[p?.payer ?? ""]}</Item>
+              <Item label="Ko snosi troškove">{p?.payerNote || payerLabel(p?.payer)}</Item>
               <Item label="Bolest (izjava srodnika)">{p?.diagnosis}</Item>
               <Item label="Soba i kategorija (ugovor)">
                 {[ROOM_LABEL[p?.contract?.roomType ?? ""], (p?.contract?.categories ?? []).map((c) => USER_CATEGORIES[c - 1]).join(", ")].filter(Boolean).join(" · ")}
@@ -276,9 +276,10 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
                 </>
               )}
               <Item label="Penzija">{PENSION_LABEL[p?.pensionType ?? ""]}</Item>
-              <Item label="Plaća smeštaj">{PAYER_LABEL[p?.payer ?? ""]}</Item>
+              <Item label="Redovna lična primanja">{p?.incomeAmount}</Item>
+              <Item label="Plaća smeštaj">{payerLabel(p?.payer)}</Item>
               <Item label="Stepen podrške">{level ? <span title={level.hint}>{level.label}</span> : "nije procenjen"}</Item>
-              <Item label="Zaduženi zaposleni">{p?.assignedStaff ? `${p.assignedStaff.name} ${p.assignedStaff.lastName} · ${roleLabel(p.assignedStaff.role)}` : ""}</Item>
+              <Item label="Zaduženi zaposleni iz delokruga svog rada">{p?.assignedStaff ? `${p.assignedStaff.name} ${p.assignedStaff.lastName} · ${roleLabel(p.assignedStaff.role)}` : ""}</Item>
             </Section>
 
             <Section title="Pravni status" icon={<LuScale className="h-4 w-4" />} accent="vermillion" onEdit={edit("legal")}>
