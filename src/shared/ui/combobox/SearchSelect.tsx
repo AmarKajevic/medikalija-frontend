@@ -24,13 +24,15 @@ interface Props {
   emptyLabel?: string;
   disabled?: boolean;
   loading?: boolean;
+  /** Dozvoljava ukucan tekst koji nije u listi (npr. novi naziv događaja); tekst je opis stavke */
+  allowCustom?: string;
   "aria-label"?: string;
 }
 
 const MAX_SHOWN = 100;
 
 // Izbor sa pretragom (pacijent, korisnik...): kuca se deo imena, bilo kojim pismom.
-export default function SearchSelect({ id, value, onChange, options, placeholder = "Pretraži...", emptyLabel, disabled, loading, ...rest }: Props) {
+export default function SearchSelect({ id, value, onChange, options, placeholder = "Pretraži...", emptyLabel, disabled, loading, allowCustom, ...rest }: Props) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,13 +49,18 @@ export default function SearchSelect({ id, value, onChange, options, placeholder
     const q = query.trim();
     if (!q) return options.slice(0, MAX_SHOWN);
     // Svaka reč upita je početak neke reči ("mil jov" nalazi "Jovanović Milica"; "an" ne nalazi "Jovanović")
-    return options
+    const found = options
       .map((o) => ({ o, text: `${o.label} ${o.description ?? ""}` }))
       .filter(({ text }) => matchesSearch(text, q))
       .sort((a, b) => searchRank(a.o.label, q) - searchRank(b.o.label, q))
       .map(({ o }) => o)
       .slice(0, MAX_SHOWN);
-  }, [options, query]);
+    // Ukucan tekst kojeg nema u listi: nudi se kao prva stavka (Enter ga bira)
+    if (allowCustom && !options.some((o) => o.label.toLocaleLowerCase("sr") === q.toLocaleLowerCase("sr"))) {
+      return [{ value: q, label: `Koristi „${q}”`, description: allowCustom },  ...found];
+    }
+    return found;
+  }, [options, query, allowCustom]);
 
   useEffect(() => setActive(0), [query, open]);
 

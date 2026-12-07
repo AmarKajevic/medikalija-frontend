@@ -1,5 +1,11 @@
 import { FormEvent, useEffect, useId, useMemo, useState } from "react";
-import { LuMapPin, LuRepeat, LuTrash2, LuUser } from "react-icons/lu";
+import { LuMapPin, LuRepeat, LuTrash2, LuUser, LuUserPlus } from "react-icons/lu";
+
+/** "Ime Prezime" → [ime, prezime] (prezime je sve posle prve reči) */
+const splitName = (full: string): [string, string] => {
+  const [first = "", ...rest] = full.trim().split(/\s+/);
+  return [first, rest.join(" ")];
+};
 import Dialog from "@shared/ui/dialog/Dialog";
 import Button from "@shared/ui/button/Button";
 import Field from "@shared/ui/form/Field";
@@ -56,13 +62,19 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
   const ids = { title: useId(), sd: useId(), st: useId(), repeat: useId(), patient: useId(), location: useId(), desc: useId(), interval: useId(), until: useId(), count: useId() };
   const [d, setD] = useState<Draft | null>(initial);
   const [scopeFor, setScopeFor] = useState<"save" | "delete" | null>(null);
+  const [guestMode, setGuestModeState] = useState<boolean | null>(null);
+  const [[guestFirst, guestLast], setGuestParts] = useState<[string, string]>(() => splitName(initial?.guestName ?? ""));
   const save = useSaveEvent();
   const remove = useDeleteEvent();
   const { data: patientsData } = usePatients();
   // Nazivi događaja iz liste koju pravi admin ("Šabloni i cene → Kalendar")
   const { data: titles = [], isLoading: titlesLoading } = useEventTitles();
 
-  useEffect(() => setD(initial), [initial]);
+  useEffect(() => {
+    setD(initial);
+    setGuestModeState(null);
+    setGuestParts(splitName(initial?.guestName ?? ""));
+  }, [initial]);
 
   const patients = useMemo(
     () =>
@@ -85,6 +97,16 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
   const occ = d.occurrence;
   const seriesOccurrence = !!occ?.recurring && !occ.isException;
   const set = (patch: Partial<Draft>) => setD((cur) => (cur ? { ...cur, ...patch } : cur));
+  // Novi korisnik: ime i prezime se kucaju odvojeno, čuvaju se kao "Ime Prezime"
+  const guest = guestMode ?? (!d.patientId && !!d.guestName);
+  const setGuest = (first: string, last: string) => {
+    setGuestParts([first, last]);
+    set({ guestName: `${first.trim()} ${last.trim()}`.trim(), patientId: "" });
+  };
+  const setGuestMode = (on: boolean) => {
+    setGuestModeState(on);
+    set(on ? { patientId: "" } : { guestName: "" });
+  };
   const setRepeat = (patch: Partial<Draft["repeat"]>) => setD((cur) => (cur ? { ...cur, repeat: { ...cur.repeat, ...patch } } : cur));
 
   const start = combine(d.startDate, d.startTime);
@@ -102,10 +124,10 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
     const newEnd = new Date(combine(date, time).getTime() + keep * 60_000);
     set({ startDate: date, startTime: time, endDate: dateKey(newEnd), endTime: timeKey(newEnd) });
   };
-  // Naziv iz liste; stari događaj zadržava svoj naziv i kad ga nema u listi
+  // Naziv iz liste ili ukucan (svi mogu da ukucaju novi naziv)
   const titleOptions: SearchOption[] = [
     ...titles.map((t) => ({ value: t.name, label: t.name })),
-    ...(d.title && !titles.some((t) => t.name === d.title) ? [{ value: d.title, label: d.title, description: "nije u listi naziva" }] : []),
+    ...(d.title && !titles.some((t) => t.name === d.title) ? [{ value: d.title, label: d.title, description: "ukucan naziv" }] : []),
   ];
   const pickTitle = (name: string) => {
     const preset = titles.find((t) => t.name === name);
@@ -198,8 +220,8 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
               <Input id={ids.title} autoFocus value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="npr. Pregled kardiologa" maxLength={160} />
             </Field>
           ) : (
-            <Field label="Naziv" htmlFor={ids.title}>
-              <SearchSelect id={ids.title} value={d.title} onChange={pickTitle} options={titleOptions} loading={titlesLoading} placeholder="Izaberite naziv događaja..." />
+            <Field label="Naziv" htmlFor={ids.title} hint="Izaberite iz liste ili ukucajte novi naziv.">
+              <SearchSelect id={ids.title} value={d.title} onChange={pickTitle} options={titleOptions} loading={titlesLoading} placeholder="Izaberite ili ukucajte naziv..." allowCustom="novi naziv" />
             </Field>
           )}
 
@@ -321,17 +343,35 @@ export default function EventDialog({ draft: initial, onClose, lockPatient }: Pr
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Pacijent (nije obavezno)" htmlFor={ids.patient}>
-              <SearchSelect
-                id={ids.patient}
-                value={d.patientId}
-                disabled={lockPatient}
-                onChange={(v) => set({ patientId: v })}
-                options={patientOptions}
-                emptyLabel="Bez pacijenta — kucajte ime"
-                placeholder="Kucajte ime ili prezime..."
-              />
-            </Field>
+            {guest ? (
+              <fieldset className="min-w-0">
+                <legend className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Novi korisnik (još nema karton)</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input aria-label="Ime" autoFocus value={guestFirst} onChange={(e) => setGuest(e.target.value, guestLast)} placeholder="Ime" maxLength={60} />
+                  <Input aria-label="Prezime" value={guestLast} onChange={(e) => setGuest(guestFirst, e.target.value)} placeholder="Prezime" maxLength={60} />
+                </div>
+                <button type="button" onClick={() => setGuestMode(false)} className="mt-1.5 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+                  Izaberi postojećeg korisnika
+                </button>
+              </fieldset>
+            ) : (
+              <Field label="Pacijent (nije obavezno)" htmlFor={ids.patient}>
+                <SearchSelect
+                  id={ids.patient}
+                  value={d.patientId}
+                  disabled={lockPatient}
+                  onChange={(v) => set({ patientId: v, guestName: "" })}
+                  options={patientOptions}
+                  emptyLabel="Bez pacijenta — kucajte ime"
+                  placeholder="Kucajte ime ili prezime..."
+                />
+                {!lockPatient && (
+                  <button type="button" onClick={() => setGuestMode(true)} className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+                    <LuUserPlus className="h-3.5 w-3.5" /> Novi korisnik (npr. prvi pregled)
+                  </button>
+                )}
+              </Field>
+            )}
             <Field label="Mesto (nije obavezno)" htmlFor={ids.location}>
               <Input id={ids.location} leading={<LuMapPin className="h-4 w-4" />} value={d.location} onChange={(e) => set({ location: e.target.value })} placeholder="npr. Dom zdravlja, ordinacija 12" maxLength={200} />
             </Field>

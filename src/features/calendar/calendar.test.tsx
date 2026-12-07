@@ -198,11 +198,38 @@ describe("EventDialog", () => {
     const draft = newDraft({ start: new Date(2026, 10, 17, 10, 0), end: new Date(2026, 10, 17, 11, 0) });
     const { user } = renderWithProviders(<EventDialog draft={draft} onClose={vi.fn()} />);
     // Kad se lista učita, polje "Naziv" postaje padajući meni
-    await user.click(await screen.findByPlaceholderText("Izaberite naziv događaja..."));
+    await user.click(await screen.findByPlaceholderText("Izaberite ili ukucajte naziv..."));
     await user.click(await screen.findByRole("option", { name: /Pregled kardiologa/ }));
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(api.post.mock.calls[0]![1]).toMatchObject({ title: "Pregled kardiologa", calendar: "crvena" });
+  });
+
+  it("svako može da ukuca novi naziv koji nije u listi", async () => {
+    api.post.mockResolvedValue({ data: {} });
+    api.get.mockImplementation(async (url: string) =>
+      url === "/api/calendar/titles" ? { data: { titles: [{ _id: "t1", name: "Pregled kardiologa", calendar: "crvena" }] } } : { data: { patients: [] } }
+    );
+    const draft = newDraft({ start: new Date(2026, 10, 17, 10, 0), end: new Date(2026, 10, 17, 11, 0) });
+    const { user } = renderWithProviders(<EventDialog draft={draft} onClose={vi.fn()} />);
+    await user.type(await screen.findByPlaceholderText("Izaberite ili ukucajte naziv..."), "Pregled stomatologa");
+    await user.click(await screen.findByRole("option", { name: /Koristi „Pregled stomatologa”/ }));
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(api.post.mock.calls[0]![1]).toMatchObject({ title: "Pregled stomatologa" });
+  });
+
+  it("novi korisnik: ime i prezime umesto izbora iz liste", async () => {
+    api.post.mockResolvedValue({ data: {} });
+    api.get.mockImplementation(async (url: string) => (url === "/api/calendar/titles" ? { data: { titles: [] } } : { data: { patients: [] } }));
+    const draft = newDraft({ start: new Date(2026, 10, 17, 10, 0), end: new Date(2026, 10, 17, 11, 0) });
+    const { user } = renderWithProviders(<EventDialog draft={{ ...draft, title: "Prvi pregled" }} onClose={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: /Novi korisnik/ }));
+    await user.type(screen.getByLabelText("Ime"), "Ana Marija");
+    await user.type(screen.getByLabelText("Prezime"), "Petrović");
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(api.post.mock.calls[0]![1]).toMatchObject({ patientId: null, guestName: "Ana Marija Petrović" });
   });
 
   it("izmena termina iz niza pita: samo ovaj ili svi", async () => {

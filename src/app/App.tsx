@@ -4,7 +4,7 @@ import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router"
 import ErrorBoundary from "@shared/ui/feedback/ErrorBoundary";
 import AppShell from "@widgets/shell/AppShell";
 import { PageLoader } from "@shared/ui/feedback/Spinner";
-import { ACTIVITY_ROLES, CARE_ROLES, CLINICAL_ROLES, MANAGER_ROLES, paths, PERIOD_SCHEDULE_ROLES, PHYSIO_REPORT_READ_ROLES, REPORT_READ_ROLES, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES } from "@app/paths";
+import { ACTIVITY_ROLES, CARE_ROLES, CLINICAL_ROLES, MANAGER_ROLES, paths, PERIOD_SCHEDULE_ROLES, PHYSIO_REPORT_READ_ROLES, REPORT_READ_ROLES, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES, SUPPLY_ROLES } from "@app/paths";
 import { LegacyRedirect, RequireAuth, RequireRole } from "@app/routing/guards";
 import SignInPage from "@pages/auth/SignInPage";
 import AcceptLinkPage from "@pages/auth/AcceptLinkPage";
@@ -32,6 +32,7 @@ const CalendarPage = lazy(pages.CalendarPage);
 const FacilitySettingsPage = lazy(pages.FacilitySettingsPage);
 const PhysioPage = lazy(pages.PhysioPage);
 const ApprovalsPage = lazy(pages.ApprovalsPage);
+const SuppliesPage = lazy(pages.SuppliesPage);
 const CareLogPage = lazy(pages.CareLogPage);
 const ReportsPage = lazy(pages.ReportsPage);
 const ReportPage = lazy(pages.ReportPage);
@@ -141,6 +142,8 @@ export default function App() {
             <Route path="/calendar" element={staff(<CalendarPage />)} />
             <Route path="/settings" element={admins(<FacilitySettingsPage />)} />
             <Route path="/approvals" element={managers(<ApprovalsPage />)} />
+            <Route path="/laundry" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="laundry" kind="laundry" /></RequireRole>} />
+            <Route path="/hygiene-packages" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="hygiene" kind="hygiene" /></RequireRole>} />
             <Route path="/care-log" element={managers(<CareLogPage />)} />
             <Route path="/reports" element={<RequireRole roles={REPORT_READ_ROLES}><ReportsPage /></RequireRole>} />
             <Route path="/reports/:reportId" element={clinical(<ReportPage />)} />

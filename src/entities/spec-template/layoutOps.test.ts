@@ -1,6 +1,6 @@
 // Premeštanje prevlačenjem: delovi levo/desno/iznad/ispod, širine se slažu same; elementi u delu.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SPEC_TEMPLATE, layoutRows, type SpecSection } from "./specTemplate";
+import { DEFAULT_SPEC_TEMPLATE, SPEC_PRESETS, applyPreset, columnRows, layoutRows, type SpecSection } from "./specTemplate";
 import { defaultParts } from "./parts";
 import { hideBlock, ownRow, placeBlock, placePart, setShare, showBlock } from "./layoutOps";
 
@@ -68,5 +68,20 @@ describe("placePart", () => {
     const out = placePart("items", items, "price", "name", "left");
     expect(out.map((p) => p.key)).toEqual(["price", "name", "qty", "total"]);
     expect(placePart("items", items, "price", "total", "top")).toBe(items);
+  });
+});
+
+describe("columnRows", () => {
+  it("deo polovine širine sam u redu ide ispod dela iste širine (uplata ispod napomene, pored obračuna)", () => {
+    const compact = applyPreset(DEFAULT_SPEC_TEMPLATE, SPEC_PRESETS.find((p) => p.id === "compact")!);
+    const cols = columnRows(compact.sections.filter((s) => s.enabled)).map((row) => row.map((col) => col.map((s) => s.key).join("+")).join(" | "));
+    expect(cols).toContain("note+payment | totals");
+  });
+
+  it("ne spaja kad se širine ne poklapaju ili je red pun", () => {
+    const s = (key: string, width: SpecSection["width"]) => ({ key, width });
+    expect(columnRows([s("a", "half"), s("b", "half"), s("c", "third")]).length).toBe(2);
+    expect(columnRows([s("a", "half"), s("b", "half"), s("c", "half"), s("d", "half")]).length).toBe(2);
+    expect(columnRows([s("a", "full"), s("b", "full")]).length).toBe(2);
   });
 });

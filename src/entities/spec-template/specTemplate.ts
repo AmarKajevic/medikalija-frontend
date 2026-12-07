@@ -182,6 +182,25 @@ export function layoutRows<T extends { width: SectionWidth }>(items: T[]): T[][]
   return rows;
 }
 
+/**
+ * Redovi kao kolone: deo koji sam ne popunjava red, a iste je širine kao prvi delovi
+ * prethodnog reda, ide ispod njih u istu kolonu (npr. "Podaci za uplatu" ispod "Napomene",
+ * pored visokog "Obračuna") — bez praznog prostora i bez prelaska na sledeću stranu.
+ */
+export function columnRows<T extends { width: SectionWidth }>(items: T[]): T[][][] {
+  const out: T[][][] = [];
+  for (const row of layoutRows(items)) {
+    const prev = out[out.length - 1];
+    const used = row.reduce((sum, b) => sum + WIDTH_FRACTION[b.width], 0);
+    if (prev && used < 0.999 && row.length <= prev.length && row.every((b, i) => b.width === prev[i]![0]!.width && b.width !== "full")) {
+      row.forEach((b, i) => prev[i]!.push(b));
+      continue;
+    }
+    out.push(row.map((b) => [b]));
+  }
+  return out;
+}
+
 /** Polja koja se mogu koristiti u naslovima i tekstu dodatnih polja */
 export const PLACEHOLDERS: Array<{ token: string; label: string }> = [
   { token: "{korisnik}", label: "ime korisnika" },
@@ -390,7 +409,7 @@ export const SPEC_PRESETS: SpecPreset[] = [
   {
     id: "compact",
     name: "Kompaktni",
-    description: "Što više na jednoj strani: sitnija slova, napomena pored obračuna.",
+    description: "Što više na jednoj strani: sitnija slova, napomena i uplata pored obračuna.",
     accentColor: "#b45309",
     fontSize: 9,
     style: { header: "line", table: "lines", total: "highlight", titles: "caps", stripe: true },
@@ -404,7 +423,8 @@ export const SPEC_PRESETS: SpecPreset[] = [
       { key: "items" },
       { key: "note", width: "half", align: "left" },
       { key: "totals", width: "half" },
-      { key: "payment" },
+      // Ispod napomene (ista kolona), pored obračuna: sve na jednoj strani
+      { key: "payment", width: "half", align: "left" },
     ],
   },
 ];

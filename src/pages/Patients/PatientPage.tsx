@@ -35,6 +35,7 @@ import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
 import ReadmitDialog from "@features/patients/ui/profile/ReadmitDialog";
 import PhysioEntryForm from "@features/physio/ui/PhysioEntryForm";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
+import PatientFacts from "@features/supplies/ui/PatientFacts";
 
 type OpenDialog = "family" | "discharge" | "readmit" | "socialNote" | "edit" | null;
 type TabKey = "overview" | "care" | "medical" | "social" | "physio";
@@ -173,6 +174,8 @@ export default function PatientPage() {
         onEdit={canEdit ? () => setDialog("edit") : undefined}
         actions={headerActions}
       />
+      {/* Osnovno: pokretljivost, cena iz ugovora, perionica veša, higijenski paket */}
+      <PatientFacts patientId={patient._id} />
 
       {tabs.length > 1 && (
         <Tabs value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} items={tabs.map((t) => ({ value: t, label: TAB_LABELS[t] }))} />

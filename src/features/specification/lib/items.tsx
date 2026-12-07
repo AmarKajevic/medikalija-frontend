@@ -1,4 +1,4 @@
-import { LuActivity, LuBriefcaseMedical, LuDroplet, LuDroplets, LuFlaskConical, LuFlaskRound, LuHeartHandshake, LuPackage, LuPill, LuPillBottle, LuReceipt, LuSyringe, LuTestTube } from "react-icons/lu";
+import { LuActivity, LuBriefcaseMedical, LuDroplet, LuDroplets, LuFlaskConical, LuFlaskRound, LuHeartHandshake, LuPackage, LuPill, LuPillBottle, LuReceipt, LuShirt, LuSparkles, LuSyringe, LuTestTube } from "react-icons/lu";
 import { formatQty } from "@shared/lib/format";
 import { SpecificationItem } from "@features/specification/types/types";
 import { withoutExtraTag } from "@features/physio/name";
@@ -17,11 +17,14 @@ export const CATEGORY_META = {
   care: { label: "Nega", icon: <LuHeartHandshake /> },
   physio: { label: "Fizikalna terapija", icon: <LuActivity /> },
   extra: { label: "Dodatni troškovi", icon: <LuReceipt /> },
+  laundry: { label: "Usluge perionice veša", icon: <LuShirt /> },
+  hygiene: { label: "Higijenski paket", icon: <LuSparkles /> },
 } as const;
 
 export type CategoryKey = keyof typeof CATEGORY_META | "other";
 // Redosled u specifikaciji i na štampi: analize, lekovi po grupama (tablete, ampule, masti,
-// gelovi, sirupi, rastvori, supozitorije), potrošni materijal, stručne usluge, pa sve ostalo
+// gelovi, sirupi, rastvori, supozitorije), potrošni materijal, stručne usluge, nega, fizikalna,
+// dodatni troškovi, pa perionica veša i higijenski paket
 export const CATEGORY_ORDER: CategoryKey[] = [
   "combination",
   "medicine",
@@ -36,6 +39,9 @@ export const CATEGORY_ORDER: CategoryKey[] = [
   "care",
   "physio",
   "extra",
+  // Perionica i higijenski paket od doma: na poslednjem mestu
+  "laundry",
+  "hygiene",
   "other",
 ];
 
@@ -72,7 +78,7 @@ export const sortSpecItems = <T extends SpecificationItem>(items: T[]): T[] =>
 
 /** Da li se stavci menja i cena po komadu (nega i dodatni troškovi nemaju cenovnik) */
 export const hasEditablePrice = (item: SpecificationItem) =>
-  item.category === "care" || item.category === "extra" || item.category === "physio" || item.category === "professional";
+  item.category === "care" || item.category === "extra" || item.category === "physio" || item.category === "professional" || item.category === "laundry" || item.category === "hygiene";
 
 const priceText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ","));
 

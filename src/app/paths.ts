@@ -37,6 +37,8 @@ export const paths = {
   professionalServices: "/templates/services",
   extraCosts: "/templates/extra",
   approvals: "/approvals",
+  laundry: "/laundry",
+  hygiene: "/hygiene-packages",
   careLog: "/care-log",
 
   reports: "/reports",
@@ -74,6 +76,8 @@ export const PHYSIO_ROLES: Role[] = ["admin", "main-nurse", "physiotherapist"];
 /** Izveštaj fizioterapeuta: piše fizioterapeut (i admin), čita i zdravstveno osoblje */
 export const PHYSIO_REPORT_READ_ROLES: Role[] = ["admin", "main-nurse", "nurse", "doctor", "physiotherapist"];
 export const PHYSIO_REPORT_WRITE_ROLES: Role[] = ["admin", "physiotherapist"];
+/** Usluge perionice veša i higijenski paketi (naplatu od doma koju unese socijalni radnik odobrava uprava) */
+export const SUPPLY_ROLES: Role[] = ["admin", "social-worker"];
 /** Socijalni karton: čitaju */
 export const SOCIAL_READ_ROLES: Role[] = ["admin", "main-nurse", "doctor", "social-worker"];
 /** Socijalni karton: pišu */

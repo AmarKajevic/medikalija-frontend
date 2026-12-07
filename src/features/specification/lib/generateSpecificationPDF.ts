@@ -17,8 +17,8 @@ import {
   DEFAULT_STYLE,
   WIDTH_FRACTION,
   fillTitle,
+  columnRows,
   isCustomKey,
-  layoutRows,
   partsOf,
   type SectionKey,
   type SpecSection,
@@ -386,17 +386,19 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
     .filter((b) => b.build && b.build(b.s, PAGE_WIDTH).length > 0);
 
   const content: unknown[] = [];
-  for (const row of layoutRows(blocks)) {
-    if (row.length === 1 && row[0]!.width === "full") {
-      content.push(...row[0]!.build(row[0]!.s, PAGE_WIDTH));
+  for (const row of columnRows(blocks)) {
+    const head = row.map((col) => col[0]!);
+    if (row.length === 1 && head[0]!.width === "full") {
+      content.push(...head[0]!.build(head[0]!.s, PAGE_WIDTH));
       continue;
     }
-    const used = row.reduce((sum, b) => sum + WIDTH_FRACTION[b.width], 0);
+    const used = head.reduce((sum, b) => sum + WIDTH_FRACTION[b.width], 0);
     const count = row.length + (used < 0.999 ? 1 : 0);
     const avail = PAGE_WIDTH - COLUMN_GAP * (count - 1);
-    const columns: unknown[] = row.map((b) => {
-      const w = Math.floor(WIDTH_FRACTION[b.width] * avail);
-      return { width: w, stack: b.build(b.s, w) };
+    // Kolona može imati više delova jedan ispod drugog (vidi columnRows)
+    const columns: unknown[] = row.map((col) => {
+      const w = Math.floor(WIDTH_FRACTION[col[0]!.width] * avail);
+      return { width: w, stack: col.flatMap((b) => b.build(b.s, w)) };
     });
     if (used < 0.999) columns.push({ width: "*", text: "" });
     content.push({ columns, columnGap: COLUMN_GAP });

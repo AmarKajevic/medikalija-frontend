@@ -108,6 +108,11 @@ export default function EventDetails({ occurrence: o, canEdit, onClose, onEdit }
               </Link>
             </Row>
           )}
+          {!o.patient && o.guestName && (
+            <Row icon={<LuUser className="h-4 w-4" />}>
+              <span className="font-medium text-gray-900 dark:text-white">{o.guestName}</span> <span className="text-gray-500">· novi korisnik (nema karton)</span>
+            </Row>
+          )}
           {o.location && <Row icon={<LuMapPin className="h-4 w-4" />}>{o.location}</Row>}
           {o.description && (
             <Row icon={<LuText className="h-4 w-4" />}>

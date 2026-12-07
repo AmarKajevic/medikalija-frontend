@@ -22,6 +22,8 @@ export interface CalendarOccurrence {
   location: string;
   calendar: string;
   patient: { _id: string; name: string; lastName: string } | null;
+  /** Novi korisnik koji još nema karton (npr. prvi pregled): ime i prezime */
+  guestName?: string;
   allDay: boolean;
   /** Celodnevni: "YYYY-MM-DD" (kraj uključiv); po satima: ISO */
   start: string;
@@ -50,6 +52,8 @@ export interface Draft {
   endTime: string;
   calendar: string;
   patientId: string;
+  /** Novi korisnik (bez kartona): ime i prezime; koristi se samo kad pacijent nije izabran */
+  guestName: string;
   location: string;
   description: string;
   repeat: {
@@ -116,6 +120,7 @@ export function newDraft({ start, end, allDay = false, patientId = "" }: { start
     endTime: timeKey(e),
     calendar: "plava",
     patientId,
+    guestName: "",
     location: "",
     description: "",
     repeat: defaultRepeat(startDate),
@@ -149,6 +154,7 @@ export function draftFrom(o: CalendarOccurrence): Draft {
     endTime: o.allDay ? "10:00" : timeKey(new Date(o.end)),
     calendar: o.calendar,
     patientId: o.patient?._id ?? "",
+    guestName: o.patient ? "" : (o.guestName ?? ""),
     location: o.location,
     description: o.description,
     repeat: r
@@ -266,6 +272,7 @@ export function toPayload(d: Draft, scope: Scope = "series") {
     end: d.allDay ? endDate : end.toISOString(),
     calendar: d.calendar,
     patientId: d.patientId || null,
+    guestName: d.patientId ? "" : d.guestName.trim().replace(/\s+/g, " "),
     location: d.location.trim(),
     description: d.description.trim(),
     recurrence: scope === "occurrence" ? null : recurrenceOf(d),
@@ -370,3 +377,7 @@ export function useDeleteEventTitle() {
     onSuccess: () => qc.invalidateQueries({ queryKey: TITLES_KEY }),
   });
 }
+
+/** Ime osobe na terminu: korisnik doma ili novi korisnik (bez kartona) */
+export const personOf = (o: Pick<CalendarOccurrence, "patient" | "guestName">) =>
+  o.patient ? `${o.patient.name} ${o.patient.lastName}` : o.guestName ? `${o.guestName} (novi korisnik)` : "";
