@@ -1,7 +1,7 @@
 // Socijalni dosije: JMBG, podaci korisnika (delimično čuvanje, jedan izvor), novi korisnik,
 // procene i individualni plan, rokovi, Word šabloni.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import PizZip from "pizzip";
 import { renderWithProviders } from "../../test/render";
 
@@ -13,7 +13,7 @@ vi.mock("@shared/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 
-import { changedFields, deadlineState, DossierPatient, isValidJmbg, jmbgInfo, SocialDocument, SocialProfile } from "./dossier";
+import { changedFields, deadlineState, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
 import SocialProfileDialog from "./ui/SocialProfileDialog";
 import NewResidentDialog from "./ui/NewResidentDialog";
 import SocialDocumentDialog from "./ui/SocialDocumentDialog";
@@ -233,16 +233,29 @@ describe("stručni dokumenti po obrascima", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("stepen podrške (obrazac 11): zbirovi i stepen se računaju dok se unose ocene", async () => {
+  it("stepen podrške (obrazac 11): uz broj piše šta znači; stepen oblasti iz zbira, dominantni = najniži", async () => {
     api.post.mockResolvedValue({ data: { document: { _id: "d9" } } });
     const { user } = renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="support_scale" canWrite />);
-    await user.selectOptions(screen.getByLabelText("Upotreba toaleta: stanje na prijemu"), "4");
-    await user.selectOptions(screen.getByLabelText("Uzimanje obroka: stanje na prijemu"), "4");
-    // Prosek 4 = potpuno zavisan → I stepen (najviše podrške)
-    expect(screen.getByText("I stepen")).toBeInTheDocument();
-    expect(screen.getByText(/ocenjeno 2\/25/)).toBeInTheDocument();
+    // 1 = ne može samostalno, 4 = potpuno samostalno — sa opisom iz skale
+    const toilet = screen.getByLabelText("Upotreba toaleta: stanje na prijemu");
+    expect(within(toilet).getByRole("option", { name: "1 — Ne može samostalno da koristi toalet." })).toBeInTheDocument();
+    expect(within(toilet).getByRole("option", { name: /^4 — Samostalno koristi toalet, održava higijenu/ })).toBeInTheDocument();
+    await user.selectOptions(toilet, "4");
+    expect(screen.getByText("Samostalno koristi toalet, održava higijenu genitalne regije i toaleta.", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText(/ocenjeno 1\/26/)).toBeInTheDocument();
+
+    // Sve stavke 3 → III u svakoj oblasti → III stepen
+    for (const { key } of SCALE_GROUPS.flatMap((g) => g.items)) {
+      const label = SCALE_GROUPS.flatMap((g) => g.items).find((i) => i.key === key)!.label;
+      fireEvent.change(screen.getByLabelText(`${label}: stanje na prijemu`), { target: { value: "3" } });
+    }
+    expect(screen.getByText(/^Stepen podrške:/).textContent).toContain("III stepen");
+    // Mobilnost 2 + 2 = 4 → II; dominantni je najniži stepen → II
+    fireEvent.change(screen.getByLabelText("Mobilnost unutar ustanove: stanje na prijemu"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Mobilnost u spoljnoj sredini: stanje na prijemu"), { target: { value: "2" } });
+    expect(screen.getByText(/^Stepen podrške:/).textContent).toContain("II stepen");
     await user.click(screen.getByRole("button", { name: "Sačuvaj nacrt" }));
-    expect(api.post).toHaveBeenCalledWith("/api/social/documents", expect.objectContaining({ type: "support_scale", scale: expect.objectContaining({ toilet: { now: 4, expected: null } }) }));
+    expect(api.post).toHaveBeenCalledWith("/api/social/documents", expect.objectContaining({ type: "support_scale", scale: expect.objectContaining({ toilet: { now: 3, expected: null }, indoor: { now: 2, expected: null } }) }));
   });
 
   it("zaključen dokument u ranijem obliku: samo za čitanje, raniji delovi se prikazuju", () => {
@@ -269,6 +282,43 @@ describe("stručni dokumenti po obrascima", () => {
     expect(screen.getByText("Dijabetes")).toBeInTheDocument();
     expect(screen.getByText("II stepen")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Obrazac (Word)" })).toBeInTheDocument();
+  });
+
+  it("izmena podataka: zaključen dokument se otvara za ispravke i ponovo zaključuje", async () => {
+    const finalDoc = {
+      _id: "d3",
+      updatedAt: "2026-11-06T00:00:00.000Z",
+      type: "assessment",
+      date: "2026-11-05T00:00:00.000Z",
+      status: "final",
+      sections: { needs: "Pomoć pri kupanju" },
+      supportLevel: 2,
+      participants: "",
+      goals: [],
+      nextReview: null,
+      author: { _id: "u", name: "S", lastName: "R", role: "social-worker" },
+      finalizedBy: null,
+      finalizedAt: "2026-11-06T00:00:00.000Z",
+    } as SocialDocument;
+    api.post.mockImplementation(async (url: string) => ({ data: { document: url.endsWith("/reopen") ? { ...finalDoc, status: "draft", finalizedAt: null, updatedAt: "2026-12-07T00:00:00.000Z" } : { ...finalDoc } } }));
+    api.put.mockResolvedValue({ data: { document: { ...finalDoc, status: "draft" } } });
+    const { user } = renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="assessment" document={finalDoc} canWrite />);
+    expect(screen.getByLabelText("Potrebe korisnika")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Izmena podataka" }));
+    await user.click(within(screen.getByRole("dialog", { name: /Izmeniti podatke/ })).getByRole("button", { name: "Izmeni podatke" }));
+    expect(api.post).toHaveBeenCalledWith("/api/social/documents/d3/reopen");
+    await waitFor(() => expect(screen.getByLabelText("Potrebe korisnika")).toBeEnabled());
+    await user.type(screen.getByLabelText("Potrebe korisnika"), " i oblačenju");
+    await user.click(screen.getByRole("button", { name: "Zaključi" }));
+    await user.click(within(screen.getByRole("dialog", { name: /Zaključiti/ })).getByRole("button", { name: "Zaključi" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/social/documents/d3", expect.objectContaining({ expectedUpdatedAt: "2026-12-07T00:00:00.000Z" })));
+    expect(api.post).toHaveBeenLastCalledWith("/api/social/documents/d3/finalize");
+  });
+
+  it("bez prava pisanja nema izmene podataka", () => {
+    const finalDoc = { _id: "d4", updatedAt: "", type: "assessment", date: "2026-11-05T00:00:00.000Z", status: "final", sections: {}, supportLevel: 0, participants: "", goals: [], nextReview: null, author: null, finalizedBy: null, finalizedAt: null } as unknown as SocialDocument;
+    renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="assessment" document={finalDoc} canWrite={false} />);
+    expect(screen.queryByRole("button", { name: "Izmena podataka" })).not.toBeInTheDocument();
   });
 });
 

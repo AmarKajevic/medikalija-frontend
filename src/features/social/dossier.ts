@@ -505,7 +505,7 @@ export const DOC_TYPES: Record<DocType, DocTypeMeta> = {
     short: "Stepen podrške",
     form: "11",
     article: "čl. 14",
-    description: "Skala od 25 stavki; zbirove i stepen podrške aplikacija računa sama. Zaključen stepen prelazi u karton.",
+    description: "Skala od 26 stavki (1 = ne može samostalno, 4 = potpuno samostalno); zbirove i stepen podrške aplikacija računa sama. Zaključen stepen prelazi u karton.",
     sections: [S("duration", "Vremensko trajanje usluge", "npr. neodređeno"), S("otherProblems", "Drugi problemi"), S("observations", "Zapažanja")],
     scale: true,
     nextDate: { label: "Datum ponovne procene", hint: "Obično za 12 meseci.", months: 12 },
@@ -590,48 +590,9 @@ export const LEGACY_SECTION_LABEL: Record<string, string> = {
 
 export const DOC_ORDER: DocType[] = ["intake", "anamnesis", "assessment", "support_scale", "plan", "plan_review"];
 
-// ── Skala podrške (obrazac 11) ──────────────────────────────────────────
-// Isto kao na serveru (services/social/supportScale.ts): ocena 1–4 (4 = potpuno zavisan),
-// stepen iz proseka stanja na prijemu: I = najviše podrške, IV = samostalno.
-export const SCALE_GROUPS: Array<{ key: string; label: string; items: Array<[string, string]> }> = [
-  {
-    key: "daily",
-    label: "Svakodnevne životne aktivnosti",
-    items: [["toilet", "Upotreba toaleta"], ["hygiene", "Održavanje lične higijene"], ["dressing", "Oblačenje i svlačenje odeće"], ["footwear", "Obuvanje i izuvanje obuće"], ["meals", "Uzimanje obroka"], ["medication", "Uzimanje propisane terapije"]],
-  },
-  {
-    key: "instrumental",
-    label: "Instrumentalne životne veštine",
-    items: [["transport", "Korišćenje javnog prevoza"], ["services", "Korišćenje javnih službi"], ["shopping", "Kupovina (namirnice i ostalo)"], ["money", "Raspolaganje novcem"], ["housekeeping", "Održavanje higijene ličnog i zajedničkog prostora"], ["cooking", "Pripremanje hrane i napitaka"], ["phone", "Korišćenje telefona"], ["orientationSpace", "Orijentacija u prostoru"]],
-  },
-  {
-    key: "social",
-    label: "Funkcionisanje u socijalnom okruženju",
-    items: [["rules", "Odnos prema pravilima"], ["peers", "Odnos prema vršnjacima"], ["others", "Odnos prema drugim osobama"], ["family", "Održavanje porodičnih odnosa"], ["groups", "Grupne aktivnosti — učešće u zajednici"], ["danger", "Izbegavanje opasnosti"], ["orientationTime", "Orijentacija u vremenu"], ["communication", "Komunikacija"], ["aggression", "Agresivnost"]],
-  },
-  { key: "mobility", label: "Mobilnost", items: [["indoor", "Mobilnost unutar ustanove"], ["outdoor", "Mobilnost u spoljnoj sredini"]] },
-];
-export const SCALE_POINTS: Array<{ value: number; label: string }> = [
-  { value: 1, label: "samostalno" },
-  { value: 2, label: "uz povremenu pomoć / nadzor" },
-  { value: 3, label: "uz stalnu pomoć" },
-  { value: 4, label: "potpuno zavisan" },
-];
-
-export function scaleSummary(scale: Record<string, ScaleScore>) {
-  const sum = (keys: string[], col: keyof ScaleScore) => keys.reduce((s, k) => s + (Number(scale[k]?.[col]) || 0), 0);
-  const groups = SCALE_GROUPS.map((g) => {
-    const keys = g.items.map(([k]) => k);
-    return { key: g.key, label: g.label, now: sum(keys, "now"), expected: sum(keys, "expected") };
-  });
-  const all = SCALE_GROUPS.flatMap((g) => g.items.map(([k]) => k));
-  const rated = all.filter((k) => Number(scale[k]?.now) >= 1).length;
-  const totalNow = sum(all, "now");
-  const avg = rated ? totalNow / rated : 0;
-  // Veća zavisnost = niži stepen (I = najviše podrške, IV = samostalno)
-  const level = !rated ? 0 : avg <= 1.75 ? 4 : avg <= 2.5 ? 3 : avg <= 3.25 ? 2 : 1;
-  return { groups, totalNow, totalExpected: sum(all, "expected"), rated, of: all.length, level };
-}
+// ── Skala podrške (obrazac 11) — vidi supportScale.ts ───────────────────
+export { SCALE_GROUPS, SCALE_POINTS, scaleSummary, bandLevel } from "./supportScale";
+export type { ScaleGroup, ScaleItem } from "./supportScale";
 
 export const GOAL_STATUS_LABEL: Record<string, string> = { achieved: "ostvaren", partial: "delimično", not_achieved: "nije ostvaren" };
 
@@ -849,6 +810,15 @@ export function useFinalizeDocument(patientId: string) {
   const invalidate = useInvalidateDocs(patientId);
   return useMutation({
     mutationFn: async (id: string) => (await api.post(`/api/social/documents/${id}/finalize`)).data.document as SocialDocument,
+    onSuccess: invalidate,
+  });
+}
+
+/** "Izmena podataka": zaključen dokument se vraća u nacrt (autor ili uprava) */
+export function useReopenDocument(patientId: string) {
+  const invalidate = useInvalidateDocs(patientId);
+  return useMutation({
+    mutationFn: async (id: string) => (await api.post(`/api/social/documents/${id}/reopen`)).data.document as SocialDocument,
     onSuccess: invalidate,
   });
 }
