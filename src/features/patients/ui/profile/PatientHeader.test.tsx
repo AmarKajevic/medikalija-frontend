@@ -31,3 +31,21 @@ describe("PatientHeader: raspored perioda", () => {
     expect(screen.queryByRole("button", { name: /Više/ })).toBeNull();
   });
 });
+
+describe("PatientHeader: specifikacija", () => {
+  it("uprava ima posebno dugme za vanstandardni period, pored Napravi specifikaciju", async () => {
+    const onOpenSpecification = vi.fn();
+    const onOpenNonStandard = vi.fn();
+    const { user } = renderWithProviders(<PatientHeader patient={patient} canManage onOpenSpecification={onOpenSpecification} onOpenNonStandard={onOpenNonStandard} />);
+    await user.click(screen.getByRole("button", { name: "Vanstandardni period" }));
+    expect(onOpenNonStandard).toHaveBeenCalled();
+    expect(onOpenSpecification).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Napravi specifikaciju" }));
+    expect(onOpenSpecification).toHaveBeenCalled();
+  });
+
+  it("bez uprave nema dugmeta za vanstandardni period", () => {
+    renderWithProviders(<PatientHeader patient={patient} canManage={false} onOpenSpecification={noop} onOpenNonStandard={noop} />);
+    expect(screen.queryByRole("button", { name: "Vanstandardni period" })).toBeNull();
+  });
+});

@@ -76,7 +76,8 @@ describe("SpecificationWorkspaceDialog", () => {
     expect(screen.getByText("radni prostor: active active")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Tekući period/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("tab", { name: /Period specifikacije/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Vanstandardni period/ })).toBeInTheDocument();
+    // Vanstandardni period se otvara posebnim dugmetom na profilu, ne u ovom prozoru
+    expect(screen.queryByRole("button", { name: /Vanstandardni period/ })).not.toBeInTheDocument();
   });
 });
 
@@ -96,17 +97,21 @@ describe("izbor perioda specifikacije pored kartica", () => {
 });
 
 describe("vanstandardni period", () => {
-  it("posebno dugme (ne kartica): izabran period se otvara kao vanstandardni", async () => {
+  it("svoj prozor (posebno dugme na profilu): bez redovnih perioda, izabran period se otvara kao vanstandardni", async () => {
     data.history = [spec("vanstd", "2026-10-10", "2026-10-15")];
-    const { user } = renderWithProviders(<SpecificationWorkspaceDialog open onClose={vi.fn()} patientId="p1" patientName="Petar" />);
-    await screen.findAllByRole("tab");
-    expect(screen.queryByRole("tab", { name: /Vanstandardni/ })).not.toBeInTheDocument();
-    const button = screen.getByRole("button", { name: /Vanstandardni period/ });
-    expect(button).toHaveAttribute("aria-pressed", "false");
-    await user.click(button);
-    expect(button).toHaveAttribute("aria-pressed", "true");
+    const { user } = renderWithProviders(<SpecificationWorkspaceDialog open onClose={vi.fn()} patientId="p1" patientName="Petar" mode="nonstandard" />);
+    expect(await screen.findByRole("heading", { name: "Vanstandardni period specifikacije" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Smeštaj za period/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "izaberi vanstandardni" }));
     expect(await screen.findByText("radni prostor: nonstandard vanstd")).toBeInTheDocument();
+  });
+
+  it("redovni prozor: prvo smeštaj za period, pa period specifikacije", async () => {
+    renderWithProviders(<SpecificationWorkspaceDialog open onClose={vi.fn()} patientId="p1" patientName="Petar" />);
+    const tab = (await screen.findAllByRole("tab"))[0]!;
+    const lodging = screen.getByText(/Smeštaj za period/);
+    expect(lodging.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

@@ -145,6 +145,7 @@ export default function PatientPage() {
   const close = () => setDialog(null);
   // Specifikacija se otvara kao "u toku": kad se skloni, ostaje kartica dole desno na svakoj stranici
   const openSpecification = () => dock.openSpecification({ patientId: patient._id, patientName });
+  const openNonStandard = () => dock.openSpecification({ patientId: patient._id, patientName, mode: "nonstandard" });
   const discharged = !!patient.dischargeDate;
   const canSchedule = hasRole(role, SCHEDULER_ROLES) && !discharged;
   const canWriteSocial = hasRole(role, SOCIAL_WRITE_ROLES);
@@ -168,6 +169,7 @@ export default function PatientPage() {
         canManage={manager}
         canViewSchedule={hasRole(role, PERIOD_SCHEDULE_ROLES)}
         onOpenSpecification={openSpecification}
+        onOpenNonStandard={openNonStandard}
         onOpenFamilyStock={hasRole(role, CARE_ROLES) ? () => setDialog("family") : undefined}
         onDischarge={canEdit ? () => setDialog("discharge") : undefined}
         onReadmit={canEdit ? () => setDialog("readmit") : undefined}

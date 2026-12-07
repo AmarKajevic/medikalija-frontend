@@ -9,7 +9,7 @@ import { loadSpecificationDialog } from "@app/routeLoaders";
 // Prozor specifikacije je velik (koraci, obračun, forme) i treba samo upravi — učitava
 // se tek kad se specifikacija otvori, ne sa svakom stranicom
 const SpecificationWorkspaceDialog = lazy(loadSpecificationDialog);
-import { DockContext } from "./useSpecificationDock";
+import { DockContext, type SpecificationMode } from "./useSpecificationDock";
 
 // Specifikacija "u toku": kad se prozor specifikacije skloni (X ili Esc), ostaje mala
 // kartica u donjem desnom uglu na svakoj stranici. "Nastavi" vraća tačno tamo gde se
@@ -17,6 +17,8 @@ import { DockContext } from "./useSpecificationDock";
 interface Docked {
   patientId: string;
   patientName: string;
+  /** Redovni periodi ili vanstandardni period */
+  mode?: SpecificationMode;
   /** Čija je (drugi korisnik u istom browseru ne nasleđuje tuđu specifikaciju) */
   userId: string;
 }
@@ -53,8 +55,8 @@ export function SpecificationDockProvider({ children }: { children: ReactNode })
   }, [docked]);
 
   const openSpecification = useCallback(
-    ({ patientId, patientName }: { patientId: string; patientName: string }) => {
-      setDocked({ patientId, patientName, userId });
+    ({ patientId, patientName, mode = "regular" }: { patientId: string; patientName: string; mode?: SpecificationMode }) => {
+      setDocked({ patientId, patientName, mode, userId });
       setOpen(true);
     },
     [userId]
@@ -71,11 +73,12 @@ export function SpecificationDockProvider({ children }: { children: ReactNode })
         <>
           <Suspense fallback={open ? <LoadingOverlay /> : null}>
             <SpecificationWorkspaceDialog
-              key={active.patientId}
+              key={`${active.patientId}:${active.mode ?? "regular"}`}
               open={open}
               onClose={() => setOpen(false)}
               patientId={active.patientId}
               patientName={active.patientName}
+              mode={active.mode ?? "regular"}
               keepMounted
             />
           </Suspense>
@@ -89,7 +92,7 @@ export function SpecificationDockProvider({ children }: { children: ReactNode })
                 <LuClipboardList className="h-6 w-6" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-white/80">Specifikacija u toku</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-white/80">{active.mode === "nonstandard" ? "Vanstandardni period u toku" : "Specifikacija u toku"}</p>
                 <Link
                   to={paths.patient(active.patientId)}
                   title="Profil pacijenta"
