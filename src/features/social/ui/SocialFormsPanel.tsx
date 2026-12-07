@@ -59,7 +59,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
   const merge = useQuery({ queryKey: ["socialMergeData", patientId, docs.dataUpdatedAt, profile.dataUpdatedAt], queryFn: () => fetchMergeData(patientId) });
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ form: SocialForm; file: Blob; missing: string[] } | null>(null);
-  const [editing, setEditing] = useState<{ form: SocialForm; doc: SocialDocument | null } | null>(null);
+  const [editing, setEditing] = useState<{ form: SocialForm; doc: SocialDocument | null; edit?: boolean } | null>(null);
   const [noting, setNoting] = useState(false);
 
   const applicant = profile.data?.profile?.applicant?.kind ?? "";
@@ -208,9 +208,9 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
                             size="xs"
                             variant={status.next === "write" ? "primary" : "outline"}
                             startIcon={doc ? <LuPencilLine className="h-3.5 w-3.5" /> : <LuPlus className="h-3.5 w-3.5" />}
-                            onClick={() => setEditing({ form, doc })}
+                            onClick={() => setEditing({ form, doc, edit: canWrite && doc?.status === "final" })}
                           >
-                            {doc ? (doc.status === "final" ? "Otvori" : "Nastavi") : "Napiši"}
+                            {doc ? (doc.status === "final" ? (canWrite ? "Izmeni" : "Otvori") : "Nastavi") : "Napiši"}
                           </Button>
                         )}
                         {form.source === "document" && doc?.status === "final" && canWrite && (
@@ -274,6 +274,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
           patientName={patientName}
           type={editing.doc?.type ?? editing.form.docType}
           document={editing.doc}
+          startEditing={!!editing.edit}
           canWrite={canWrite}
           admissionDate={profile.data?.patient?.admissionDate}
         />
