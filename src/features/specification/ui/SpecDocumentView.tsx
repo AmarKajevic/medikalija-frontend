@@ -5,8 +5,8 @@ import type { Facility } from "@entities/facility/facility";
 import {
   DEFAULT_STYLE,
   fillTitle,
+  columnRows,
   isCustomKey,
-  layoutRows,
   partsOf,
   type SectionKey,
   type SpecSection,
@@ -508,26 +508,34 @@ export default function SpecDocumentView({ doc, template: t, facility, linkUrl, 
     <div className="relative bg-white text-gray-900" style={{ fontSize: px, lineHeight: 1.35 }}>
       {style.stripe && <div aria-hidden className="absolute inset-x-0 top-0 h-2" style={{ background: accent }} />}
       <div className="space-y-4 px-5 py-7 sm:px-12 sm:py-10">
-        {layoutRows(blocks).map((row, r) => (
+        {columnRows(blocks).map((row, r) => (
           <div key={r} className={`grid gap-x-6 gap-y-4 ${publicView ? "grid-cols-1 sm:grid-cols-6" : "grid-cols-6"}`}>
-            {row.map(({ s, node }) => {
-              const span = publicView ? `col-span-1 ${SPAN_SM[s.width ?? "full"]}` : SPAN[s.width ?? "full"];
-              if (!edit) return <section key={s.key} className={`min-w-0 ${span}`}>{node}</section>;
-              const selected = edit.selected === s.key;
+            {row.map((col) => {
+              const width = col[0]!.s.width ?? "full";
+              const span = publicView ? `col-span-1 ${SPAN_SM[width]}` : SPAN[width];
+              // Kolona: više delova jedan ispod drugog (npr. uplata ispod napomene)
               return (
-                <section
-                  key={s.key}
-                  {...edit.bind("block", s.key, "tblr")}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    edit.select(selected ? null : s.key);
-                  }}
-                  className={`relative min-w-0 cursor-grab rounded-md p-1.5 transition ${span} ${selected ? "ring-2 ring-[#0072B2]" : "hover:ring-1 hover:ring-[#0072B2]/50"} ${edit.isDragging("block", s.key) ? "opacity-40" : ""}`}
-                >
-                  <DropMark side={edit.dropSide("block", s.key)} />
-                  {selected && edit.toolbar(s)}
-                  {node}
-                </section>
+                <div key={col[0]!.s.key} className={`min-w-0 space-y-4 ${span}`}>
+                  {col.map(({ s, node }) => {
+                    if (!edit) return <section key={s.key} className="min-w-0">{node}</section>;
+                    const selected = edit.selected === s.key;
+                    return (
+                      <section
+                        key={s.key}
+                        {...edit.bind("block", s.key, "tblr")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          edit.select(selected ? null : s.key);
+                        }}
+                        className={`relative min-w-0 cursor-grab rounded-md p-1.5 transition ${selected ? "ring-2 ring-[#0072B2]" : "hover:ring-1 hover:ring-[#0072B2]/50"} ${edit.isDragging("block", s.key) ? "opacity-40" : ""}`}
+                      >
+                        <DropMark side={edit.dropSide("block", s.key)} />
+                        {selected && edit.toolbar(s)}
+                        {node}
+                      </section>
+                    );
+                  })}
+                </div>
               );
             })}
           </div>

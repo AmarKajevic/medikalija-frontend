@@ -9,7 +9,7 @@ import { Card, CardHeader } from "@shared/ui/card/Card";
 import Button, { ButtonLink } from "@shared/ui/button/Button";
 import EmptyState from "@shared/ui/feedback/EmptyState";
 import { Skeleton } from "@shared/ui/feedback/Spinner";
-import { CalendarOccurrence, Draft, newDraft, timeKey, useCalendarEvents } from "@features/calendar/model";
+import { CalendarOccurrence, Draft, newDraft, personOf, timeKey, useCalendarEvents } from "@features/calendar/model";
 import { eventColorClass } from "@features/calendar/colors";
 import EventDialog from "@features/calendar/ui/EventDialog";
 import { reportTitle, reportUrlForAppointment, useReports } from "@features/medical-reports/model";
@@ -42,7 +42,8 @@ export default function DoctorHome({ greeting, today }: { greeting: string; toda
   const recent = useReports({ mine: true, from: monthStart, limit: 500 });
   const stats = useDashboardStats();
 
-  const exams = (todayEvents.data ?? []).filter((e) => e.patient);
+  // Pregledi: korisnici doma i novi korisnici (još bez kartona)
+  const exams = (todayEvents.data ?? []).filter((e) => e.patient || e.guestName);
   const writtenFor = new Set((recent.data ?? []).filter((r) => r.appointment?.eventId).map((r) => `${r.appointment!.eventId}_${new Date(r.appointment!.occurrenceStart ?? 0).getTime()}`));
   const isWritten = (o: CalendarOccurrence) => writtenFor.has(`${o.eventId}_${new Date(o.occurrenceStart).getTime()}`);
   const signedThisMonth = (recent.data ?? []).filter((r) => r.status === "signed").length;
@@ -88,9 +89,13 @@ export default function DoctorHome({ greeting, today }: { greeting: string; toda
                   <span className="w-14 shrink-0 text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{o.allDay ? "ceo dan" : timeKey(new Date(o.start))}</span>
                   <span className={`h-2 w-2 shrink-0 rounded-full ${eventColorClass(o.calendar)}`} />
                   <div className="min-w-0 flex-1">
-                    <Link to={paths.patient(o.patient!._id)} className="block truncate text-sm font-medium text-gray-900 hover:underline dark:text-white">
-                      {o.patient!.name} {o.patient!.lastName}
-                    </Link>
+                    {o.patient ? (
+                      <Link to={paths.patient(o.patient._id)} className="block truncate text-sm font-medium text-gray-900 hover:underline dark:text-white">
+                        {o.patient.name} {o.patient.lastName}
+                      </Link>
+                    ) : (
+                      <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{personOf(o)}</p>
+                    )}
                     <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                       {o.title}
                       {o.location && ` · ${o.location}`}
@@ -135,17 +140,17 @@ export default function DoctorHome({ greeting, today }: { greeting: string; toda
           </Card>
           <Card>
             <CardHeader title="Narednih 7 dana" icon={<LuCalendarDays />} />
-            {(nextEvents.data ?? []).filter((e) => e.patient).length === 0 ? (
+            {(nextEvents.data ?? []).filter((e) => e.patient || e.guestName).length === 0 ? (
               <EmptyState compact title="Nema zakazanih pregleda" />
             ) : (
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                 {(nextEvents.data ?? [])
-                  .filter((e) => e.patient)
+                  .filter((e) => e.patient || e.guestName)
                   .slice(0, 8)
                   .map((o) => (
                     <li key={o.id} className="px-5 py-2.5">
                       <p className="text-sm text-gray-900 dark:text-white">
-                        {o.patient!.name} {o.patient!.lastName} <span className="text-gray-500">· {o.title}</span>
+                        {personOf(o)} <span className="text-gray-500">· {o.title}</span>
                       </p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
                         {new Date(o.allDay ? `${o.start}T00:00:00` : o.start).toLocaleDateString("sr-Latn-RS", { weekday: "short", day: "numeric", month: "short" })}

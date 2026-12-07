@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
-import { LuActivity, LuArchive, LuBell, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuHandHeart, LuHouse, LuLayers, LuNotebookPen, LuPackage, LuPackageOpen, LuPill, LuSettings, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
-import { CARE_ROLES, MANAGER_ROLES, paths, REPORT_READ_ROLES, Role, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES } from "@app/paths";
+import { LuActivity, LuArchive, LuBell, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuHandHeart, LuHouse, LuLayers, LuNotebookPen, LuPackage, LuPackageOpen, LuPill, LuSettings, LuShirt, LuSparkles, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
+import { CARE_ROLES, MANAGER_ROLES, paths, REPORT_READ_ROLES, Role, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES, SUPPLY_ROLES } from "@app/paths";
 
 export interface NavItem {
   label: string;
@@ -44,6 +44,13 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Socijalni rad",
     items: [{ label: "Socijalni karton", to: paths.social, icon: <LuHandHeart />, roles: SOCIAL_READ_ROLES, tone: "text-indigo-500 dark:text-indigo-400" }],
+  },
+  {
+    label: "Usluge",
+    items: [
+      { label: "Usluge perionice veša", to: paths.laundry, icon: <LuShirt />, roles: SUPPLY_ROLES, tone: "text-sky-600 dark:text-sky-400" },
+      { label: "Higijenski paket", to: paths.hygiene, icon: <LuSparkles />, roles: SUPPLY_ROLES, tone: "text-pink-500 dark:text-pink-400" },
+    ],
   },
   {
     label: "Zalihe",

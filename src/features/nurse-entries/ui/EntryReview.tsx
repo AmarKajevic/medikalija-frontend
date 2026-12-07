@@ -26,10 +26,12 @@ interface Props {
   patientId?: string;
   /** Samo deo unosa (npr. dati u periodu specifikacije) */
   filter?: (entry: NurseEntry) => boolean;
+  /** Kad na stranici ima i drugih unosa na čekanju: kraća poruka da ovde nema ništa */
+  emptyNote?: string;
 }
 
 // Uprava pregleda unose sestara i bira šta ulazi u specifikaciju.
-export default function EntryReview({ patientId, filter }: Props) {
+export default function EntryReview({ patientId, filter, emptyNote }: Props) {
   const query = useNurseEntries({ patientId, status: ["pending"], limit: 500 }, { refetchInterval: 30_000 });
   const { isLoading, isError, refetch } = query;
   const data = useMemo(() => (filter ? (query.data ?? []).filter(filter) : query.data ?? []), [query.data, filter]);
@@ -116,6 +118,7 @@ export default function EntryReview({ patientId, filter }: Props) {
     );
   }
   if (data.length === 0) {
+    if (emptyNote) return <p className="text-sm text-gray-500 dark:text-gray-400">{emptyNote}</p>;
     return <EmptyState compact icon={<LuCheck />} title="Sve je pregledano" description="Nema unosa koji čekaju odobrenje." />;
   }
 
