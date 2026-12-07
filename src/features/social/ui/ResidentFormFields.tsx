@@ -1,3 +1,5 @@
+import SearchSelect, { type SearchOption } from "@shared/ui/combobox/SearchSelect";
+import { notify } from "@shared/lib/notify";
 import { ReactNode, useId } from "react";
 import { LuPlus, LuTrash2, LuWandSparkles } from "react-icons/lu";
 import Button from "@shared/ui/button/Button";
@@ -20,7 +22,9 @@ import {
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
   PatientBasics,
-  PAYER_LABEL,
+  payerLabel,
+  useAddPayerOption,
+  usePayerOptions,
   PENSION_LABEL,
   PLACEMENT_LABEL,
   SEX_LABEL,
@@ -195,7 +199,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               <Field label="LBO / broj zdravstvene kartice" htmlFor={f("healthInsuranceNumber")}>
                 <Input {...text("healthInsuranceNumber")} />
               </Field>
-              <Field label="Izabrani lekar" htmlFor={f("chosenDoctor")}>
+              <Field label="Izabrani lekar (nije obavezno)" htmlFor={f("chosenDoctor")}>
                 <Input {...text("chosenDoctor")} />
               </Field>
               <Field label="Maternji jezik" htmlFor={f("language")}>
@@ -228,8 +232,8 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               <Field label="Penzija" htmlFor={f("pensionType")}>
                 <Select {...text("pensionType")}>{options(PENSION_LABEL)}</Select>
               </Field>
-              <Field label="Ko plaća smeštaj" htmlFor={f("payer")}>
-                <Select {...text("payer")}>{options(PAYER_LABEL)}</Select>
+              <Field label="Ko plaća smeštaj" htmlFor={f("payer")} hint="Izaberite ili ukucajte novu opciju — čuva se u listu.">
+                <PayerSelect id={f("payer")} value={profile.payer} onChange={(payer) => onProfile({ payer })} />
               </Field>
             </div>
             {profile.placementBasis === "contract" && (
@@ -258,6 +262,9 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 </Field>
               </div>
             )}
+            <Field label="Redovna lična primanja (iznos)" htmlFor={f("incomeAmount")} hint="Samo iznos — tako se štampa u obrascima.">
+              <Input {...text("incomeAmount")} inputMode="decimal" maxLength={60} placeholder="npr. 38.500 dinara" />
+            </Field>
             <Field label="Napomena o prihodima" htmlFor={f("incomeNote")}>
               <Input {...text("incomeNote")} placeholder="npr. tuđa nega i pomoć" />
             </Field>
@@ -534,8 +541,8 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Button>
           </Group>
 
-          <Group visible={show("staff")} title="Zaduženi zaposleni" hint="Prati individualni plan i kontakt sa porodicom (čl. 10 st. 4).">
-            <Field label="Zaduženi zaposleni" htmlFor={f("assignedStaff")}>
+          <Group visible={show("staff")} title="Zaduženi zaposleni iz delokruga svog rada" hint="Prati individualni plan i kontakt sa porodicom (čl. 10 st. 4).">
+            <Field label="Zaduženi zaposleni iz delokruga svog rada" htmlFor={f("assignedStaff")}>
               <Select id={f("assignedStaff")} value={profile.assignedStaff ?? ""} onChange={(e) => onProfile({ assignedStaff: e.target.value || null })}>
                 <option value="">Nije određen</option>
                 {staff.map((s) => (
@@ -549,5 +556,30 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
         </>
       )}
     </div>
+  );
+}
+
+/** "Ko plaća smeštaj": kombinacije iz liste; nova opcija se ukuca i odmah čuva u listu doma */
+function PayerSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { data: list = [], isLoading } = usePayerOptions();
+  const add = useAddPayerOption();
+  const current = payerLabel(value);
+  const options: SearchOption[] = [...list, ...(current && !list.includes(current) ? [current] : [])].map((o) => ({ value: o, label: o }));
+  return (
+    <SearchSelect
+      id={id}
+      value={current}
+      options={options}
+      loading={isLoading}
+      emptyLabel="Nije uneto — kucajte ili izaberite"
+      placeholder="npr. svojom penzijom + porodica"
+      allowCustom="nova opcija — čuva se u listu"
+      onChange={(v) => {
+        onChange(v);
+        if (v && !list.some((o) => o.toLocaleLowerCase("sr") === v.toLocaleLowerCase("sr"))) {
+          add.mutate(v, { onError: (err) => notify.error(err, "Opcija nije sačuvana u listu.") });
+        }
+      }}
+    />
   );
 }

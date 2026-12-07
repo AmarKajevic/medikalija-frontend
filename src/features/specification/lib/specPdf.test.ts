@@ -216,6 +216,23 @@ describe("PDF specifikacije po šablonu", () => {
     expect(typeof (doc as { background?: unknown }).background).toBe("function");
   });
 
+  it("kompaktni bez napomene: obračun ostaje desno, podaci za uplatu levo u istom redu (ne na drugoj strani)", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE, SPEC_PRESETS, applyPreset } = await import("@entities/spec-template/specTemplate");
+    const template = applyPreset(DEFAULT_SPEC_TEMPLATE, SPEC_PRESETS.find((p) => p.id === "compact")!);
+    const doc = buildSpecificationDoc({ ...base, note: "", template });
+    const rows = doc.content as Array<{ columns?: Array<{ stack?: unknown[] }> }>;
+    const row = rows.find((r) => r.columns?.some((c) => texts(c.stack ?? []).includes("KONAČAN OBRAČUN")))!;
+    expect(row).toBeDefined();
+    expect(texts(row.columns![1]!.stack ?? [])).toContain("KONAČAN OBRAČUN");
+    expect(texts(row.columns![0]!.stack ?? [])).toContain("PODACI ZA UPLATU");
+    expect(texts(doc.content)).not.toContain("NAPOMENA:");
+    // Razmak ispod poslednjeg dela ne otvara praznu stranu
+    const last = rows[rows.length - 1] as { columns?: Array<{ stack?: Array<{ margin?: number[] }> }>; margin?: number[] };
+    const bottoms = [last.margin?.[3] ?? 0, ...(last.columns ?? []).map((c) => c.stack?.[c.stack.length - 1]?.margin?.[3] ?? 0)];
+    expect(bottoms.every((m) => m === 0)).toBe(true);
+  });
+
   it("ćirilica: link ispod QR koda ostaje latinicom", async () => {
     const { inScript } = await import("@shared/lib/pdfScript");
     const out = inScript({ stack: [{ text: "Pregled" }, { text: "https://dom.test/s/abc", link: "https://dom.test/s/abc" }] }, "cyrillic");

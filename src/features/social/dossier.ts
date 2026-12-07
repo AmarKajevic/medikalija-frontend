@@ -107,7 +107,10 @@ export interface SocialProfileInput {
   accommodation: string;
   pensionType: "" | "old_age" | "family" | "disability" | "foreign" | "none" | "other";
   incomeNote: string;
-  payer: "" | "resident" | "family" | "csr" | "mixed" | "other";
+  /** Redovna lična primanja: iznos (npr. "38.500 dinara") — ide u obrasce */
+  incomeAmount: string;
+  /** Stari ključ ("family"...) ili tekst izbora ("svojom penzijom + porodica") */
+  payer: string;
   legalCapacity: "" | "full" | "partial" | "none";
   guardian: { name: string; relation: string; address: string; phone: string; decisionNumber: string; decisionDate: string | null; authority: string };
   trustedPerson: { name: string; relation: string; phone: string };
@@ -191,6 +194,7 @@ export const EMPTY_PROFILE: SocialProfileInput = {
   accommodation: "",
   pensionType: "",
   incomeNote: "",
+  incomeAmount: "",
   payer: "",
   legalCapacity: "",
   guardian: { name: "", relation: "", address: "", phone: "", decisionNumber: "", decisionDate: null, authority: "" },
@@ -259,7 +263,32 @@ export const LEGAL_CAPACITY_LABEL: Record<string, string> = {
   none: "potpuno lišen poslovne sposobnosti",
 };
 export const PLACEMENT_LABEL: Record<string, string> = { contract: "ugovor sa korisnikom / porodicom", csr: "rešenje / uput centra za socijalni rad" };
-export const PAYER_LABEL: Record<string, string> = { resident: "korisnik", family: "porodica", csr: "CSR / opština", mixed: "više platilaca", other: "drugo" };
+/** Stari ključevi izbora "Ko plaća smeštaj" (novi zapisi čuvaju sam tekst) */
+export const PAYER_LABEL: Record<string, string> = { resident: "svojom penzijom", family: "porodica", csr: "CSR / opština", mixed: "više platilaca", other: "drugo" };
+/** Tekst izbora "Ko plaća smeštaj" (stari ključ ili sam tekst) */
+export const payerLabel = (v?: string | null) => (v ? (PAYER_LABEL[v] ?? v) : "");
+
+/** Ugrađeni izbori i izbori koje je dom dodao */
+export function usePayerOptions(enabled = true) {
+  return useQuery({
+    queryKey: ["social", "payer-options"],
+    queryFn: async () => {
+      const d = (await api.get("/api/social/payer-options")).data as { builtIn: string[]; custom: string[] };
+      return [...d.builtIn, ...d.custom];
+    },
+    staleTime: 5 * 60_000,
+    enabled,
+  });
+}
+
+/** Nova opcija se čuva u listu doma (i nudi svima sledeći put) */
+export function useAddPayerOption() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (label: string) => (await api.post("/api/social/payer-options", { label })).data as { label: string; builtIn: string[]; custom: string[] },
+    onSuccess: (d) => qc.setQueryData(["social", "payer-options"], [...d.builtIn, ...d.custom]),
+  });
+}
 export const PENSION_LABEL: Record<string, string> = {
   old_age: "starosna",
   family: "porodična",

@@ -66,8 +66,9 @@ export default function SuppliesPage({ kind }: { kind: SupplyKind }) {
       <PageHeader title={meta.title} description={`${meta.description} Od doma se naplaćuje u specifikaciji (poslednja stavka); od srodnika, staratelja ili korisnika samo se beleži.`} />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(340px,420px)_1fr]">
         <div className="space-y-6">
-          <NewEntryCard kind={kind} />
+          {/* Opcije i cene na vrhu: prvo se definiše šta dom nudi, pa se unosi */}
           <OptionsCard kind={kind} />
+          <NewEntryCard kind={kind} />
         </div>
         <EntriesCard kind={kind} />
       </div>
@@ -123,7 +124,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
           <Field label="Korisnik" htmlFor={`${id}-p`}>
             <SearchSelect id={`${id}-p`} value={f.patientId} onChange={(v) => set({ patientId: v })} options={patientOptions} placeholder="Kucajte ime ili prezime..." />
           </Field>
-          <Field label="Opcija" htmlFor={`${id}-o`} hint={options.length === 0 ? "Prvo dodajte opciju u „Opcije i cene” ispod." : undefined}>
+          <Field label="Opcija" htmlFor={`${id}-o`} hint={options.length === 0 ? "Prvo dodajte opciju u „Opcije i cene” iznad." : undefined}>
             <Select id={`${id}-o`} value={f.optionId} onChange={(e) => set({ optionId: e.target.value })} disabled={options.length === 0}>
               <option value="">Izaberite...</option>
               {options.map((o) => (

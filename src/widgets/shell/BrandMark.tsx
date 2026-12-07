@@ -14,16 +14,17 @@ export function BrandIcon({ className = "h-8 w-8" }: { className?: string }) {
 export default function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   const { facility } = useFacility();
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
+    <span className="flex w-full min-w-0 items-center gap-2.5">
       {facility.logo ? (
         <img src={facility.logo} alt="" className="h-8 w-8 shrink-0 rounded-lg object-contain" />
       ) : (
         <BrandIcon className="h-8 w-8 shrink-0" />
       )}
       {!collapsed && (
-        <span className="min-w-0 leading-tight">
+        <span className="min-w-0 flex-1 leading-tight" title={[facility.name, facility.subtitle].filter(Boolean).join(" — ")}>
           <span className="block truncate text-[15px] font-semibold tracking-tight text-gray-900 dark:text-white">{facility.name}</span>
-          {facility.subtitle && <span className="block truncate text-[11px] text-gray-500 dark:text-gray-400">{facility.subtitle}</span>}
+          {/* Dugačak opis ide u najviše dva reda (ceo tekst u oblačiću) */}
+          {facility.subtitle && <span className="line-clamp-2 break-words text-[11px] leading-snug text-gray-500 dark:text-gray-400">{facility.subtitle}</span>}
         </span>
       )}
     </span>

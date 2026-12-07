@@ -380,29 +380,47 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
 
   // Raspored: delovi bez sadržaja (npr. fizikalna bez stavki) se preskaču, ostali se slažu u
   // redove po širini; red koji nije pun ostavlja prazno mesto desno
+  // Raspored se računa od SVIH uključenih delova: deo bez sadržaja (npr. napomena kad je nema)
+  // zadržava svoje mesto, pa ostali ostaju gde su u šablonu (obračun desno), a deo ispod njega
+  // u istoj koloni (podaci za uplatu) penje se na njegovo mesto
   const blocks = t.sections
     .filter((s) => s.enabled)
     .map((s) => ({ s, width: s.width ?? "full", build: isCustomKey(s.key) ? custom : sections[s.key as SectionKey] }))
-    .filter((b) => b.build && b.build(b.s, PAGE_WIDTH).length > 0);
+    .filter((b) => !!b.build)
+    .map((b) => {
+      const nodes = b.build(b.s, PAGE_WIDTH);
+      return { ...b, empty: nodes.length === 0 };
+    });
 
   const content: unknown[] = [];
   for (const row of columnRows(blocks)) {
+    const filled = row.map((col) => col.filter((b) => !b.empty));
+    if (filled.every((col) => col.length === 0)) continue;
     const head = row.map((col) => col[0]!);
     if (row.length === 1 && head[0]!.width === "full") {
-      content.push(...head[0]!.build(head[0]!.s, PAGE_WIDTH));
+      for (const b of filled[0]!) content.push(...b.build(b.s, PAGE_WIDTH));
       continue;
     }
     const used = head.reduce((sum, b) => sum + WIDTH_FRACTION[b.width], 0);
     const count = row.length + (used < 0.999 ? 1 : 0);
     const avail = PAGE_WIDTH - COLUMN_GAP * (count - 1);
-    // Kolona može imati više delova jedan ispod drugog (vidi columnRows)
-    const columns: unknown[] = row.map((col) => {
+    // Kolona može imati više delova jedan ispod drugog (vidi columnRows); prazni se preskaču
+    const columns: unknown[] = row.map((col, i) => {
       const w = Math.floor(WIDTH_FRACTION[col[0]!.width] * avail);
-      return { width: w, stack: col.flatMap((b) => b.build(b.s, w)) };
+      return { width: w, stack: filled[i]!.flatMap((b) => b.build(b.s, w)) };
     });
     if (used < 0.999) columns.push({ width: "*", text: "" });
     content.push({ columns, columnGap: COLUMN_GAP });
   }
+  // Razmak ispod poslednjeg dela ne sme da otvori praznu stranu
+  const trimBottom = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    const n = node as { margin?: number[]; columns?: unknown[]; stack?: unknown[] };
+    if (Array.isArray(n.margin) && n.margin.length === 4) n.margin = [n.margin[0]!, n.margin[1]!, n.margin[2]!, 0];
+    if (Array.isArray(n.columns)) n.columns.forEach(trimBottom);
+    if (Array.isArray(n.stack) && n.stack.length) trimBottom(n.stack[n.stack.length - 1]);
+  };
+  trimBottom(content[content.length - 1]);
   const footerText = t.texts.footer || (facility.bankAccount ? `Uplata na račun: ${facility.bankAccount} · ${facility.name}` : "");
 
   // pdfmake tipovi zahtevaju literalne tipove za svaku ćeliju; struktura je proverena ručno

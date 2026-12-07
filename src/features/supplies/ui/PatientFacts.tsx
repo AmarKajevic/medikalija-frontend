@@ -24,7 +24,7 @@ export default function PatientFacts({ patientId }: { patientId: string }) {
             </p>
           ))
         ) : (
-          <Muted>Nije uneto (socijalni karton → procena)</Muted>
+          <Muted>Nije uneto (socijalni karton)</Muted>
         )}
       </Fact>
       {contract && (

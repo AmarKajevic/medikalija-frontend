@@ -5,8 +5,9 @@ import { ACCENTS, type Accent } from "@shared/ui/accent";
 export type SocialSection = "documents" | "profile" | "notes";
 
 const SECTIONS: Array<{ value: SocialSection; label: string; icon: ReactNode; accent: Accent }> = [
-  { value: "documents", label: "Dosije", icon: <LuFolderOpen className="h-4 w-4" />, accent: "blue" },
+  // Prvo karton (podaci korisnika), pa dosije (obrasci i stručni postupak)
   { value: "profile", label: "Karton", icon: <LuIdCard className="h-4 w-4" />, accent: "purple" },
+  { value: "documents", label: "Dosije", icon: <LuFolderOpen className="h-4 w-4" />, accent: "blue" },
   { value: "notes", label: "Beleške", icon: <LuNotebookPen className="h-4 w-4" />, accent: "green" },
 ];
 

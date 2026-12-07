@@ -122,13 +122,35 @@ describe("karton po odeljcima", () => {
 });
 
 describe("dosije", () => {
-  it("dva dugmeta: prijem korisnika i procena", async () => {
+  it("dva dugmeta: prijem korisnika i stručni postupak", async () => {
     const { default: DossierSwitch } = await import("./ui/DossierSwitch");
     const onChange = vi.fn();
     const { user } = renderWithProviders(<DossierSwitch value="admission" onChange={onChange} />);
     expect(screen.getByRole("tab", { name: /Prijem korisnika/ })).toHaveAttribute("aria-selected", "true");
-    await user.click(screen.getByRole("tab", { name: /Procena/ }));
+    await user.click(screen.getByRole("tab", { name: /Stručni postupak/ }));
     expect(onChange).toHaveBeenCalledWith("assessment");
+  });
+
+  it("ko plaća smeštaj: kombinacija iz liste ili nova opcija koja se čuva u listu", async () => {
+    const { default: ResidentFormFields } = await import("./ui/ResidentFormFields");
+    const { EMPTY_PROFILE } = await import("./dossier");
+    api.get.mockImplementation(async (url: string) => (url === "/api/social/payer-options" ? { data: { builtIn: ["svojom penzijom", "svojom penzijom + porodica", "svojom penzijom + srodnik"], custom: [] } } : { data: {} }));
+    api.post.mockResolvedValue({ data: { label: "svojom penzijom + unuka", builtIn: [], custom: ["svojom penzijom + unuka"] } });
+    const onProfile = vi.fn();
+    const { user } = renderWithProviders(
+      <ResidentFormFields mode="detailed" only={["placement"]} basics={{ name: "", lastName: "", dateOfBirth: "", address: "" }} onBasics={vi.fn()} profile={EMPTY_PROFILE} onProfile={onProfile} staff={[]} />
+    );
+    const field = screen.getByLabelText("Ko plaća smeštaj");
+    await user.click(field);
+    await user.click(await screen.findByRole("option", { name: "svojom penzijom + srodnik" }));
+    expect(onProfile).toHaveBeenLastCalledWith({ payer: "svojom penzijom + srodnik" });
+    expect(api.post).not.toHaveBeenCalled();
+
+    await user.click(field);
+    await user.type(field, "svojom penzijom + unuka");
+    await user.click(await screen.findByRole("option", { name: /Koristi „svojom penzijom \+ unuka”/ }));
+    expect(onProfile).toHaveBeenLastCalledWith({ payer: "svojom penzijom + unuka" });
+    expect(api.post).toHaveBeenCalledWith("/api/social/payer-options", { label: "svojom penzijom + unuka" });
   });
 });
 

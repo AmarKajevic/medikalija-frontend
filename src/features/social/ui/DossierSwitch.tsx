@@ -6,7 +6,7 @@ export type DossierPart = "admission" | "assessment";
 
 const PARTS: Array<{ value: DossierPart; label: string; hint: string; icon: ReactNode; accent: Accent }> = [
   { value: "admission", label: "Prijem korisnika", hint: "Zahtev, odluka, izjave, saglasnosti i ugovor", icon: <LuUserPlus className="h-5 w-5" />, accent: "blue" },
-  { value: "assessment", label: "Procena", hint: "Procene, plan, praćenje i prestanak smeštaja", icon: <LuClipboardList className="h-5 w-5" />, accent: "orange" },
+  { value: "assessment", label: "Stručni postupak", hint: "Procene, plan, praćenje i prestanak smeštaja", icon: <LuClipboardList className="h-5 w-5" />, accent: "orange" },
 ];
 
 // Dosije korisnika: dva velika dugmeta — dokumenta za prijem i dokumenta procene.

@@ -26,7 +26,7 @@ interface Props {
   canWrite: boolean;
   /** Korisnik je na smeštaju (rokovi važe samo tada) */
   active: boolean;
-  /** Samo ove grupe obrazaca (dosije: "Prijem korisnika" ili "Procena"); bez toga sve */
+  /** Samo ove grupe obrazaca (dosije: "Prijem korisnika" ili "Stručni postupak"); bez toga sve */
   groups?: FormGroup[];
   /** Naslov kartice (podrazumevano "Dokumentacija korisnika") */
   title?: string;
