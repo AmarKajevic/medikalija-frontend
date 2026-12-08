@@ -3,7 +3,7 @@ import { Link, LinkProps } from "react-router";
 import Spinner from "@shared/ui/feedback/Spinner";
 
 // "dangerSoft": brisanje/odbijanje koje nije glavna radnja (svetla pozadina, crveno-narandžast tekst)
-type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "dangerSoft";
+type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "dangerSoft" | "orange";
 type ButtonSize = "xs" | "sm" | "md";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -32,6 +32,8 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost:
     "bg-[#56B4E9]/15 text-[#1F6F9E] hover:bg-[#56B4E9]/30 focus-visible:ring-[#56B4E9]/40 dark:bg-[#56B4E9]/15 dark:text-[#8ACDF2] dark:hover:bg-[#56B4E9]/25",
   danger: "bg-[#C05500] text-white shadow-theme-xs hover:bg-[#A34700] focus-visible:ring-[#D55E00]/30",
+  // Narandžasto (Okabe-Ito), za posebne radnje koje treba da se izdvoje (npr. vanstandardni period)
+  orange: "bg-[#E69F00] text-gray-900 shadow-theme-xs hover:bg-[#CC8C00] focus-visible:ring-[#E69F00]/40",
   dangerSoft:
     "bg-[#D55E00]/10 text-[#A34700] ring-1 ring-inset ring-[#D55E00]/40 hover:bg-[#D55E00]/20 focus-visible:ring-[#D55E00]/30 dark:bg-[#D55E00]/20 dark:text-[#FF9A5C] dark:ring-[#D55E00]/50",
 };

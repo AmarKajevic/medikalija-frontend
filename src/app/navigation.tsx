@@ -50,6 +50,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { label: "Usluge perionice veša", to: paths.laundry, icon: <LuShirt />, roles: SUPPLY_ROLES, tone: "text-sky-600 dark:text-sky-400" },
       { label: "Higijenski paket", to: paths.hygiene, icon: <LuSparkles />, roles: SUPPLY_ROLES, tone: "text-pink-500 dark:text-pink-400" },
+      { label: "Dodatne fizikalne terapije", to: paths.physioExtras, icon: <LuActivity />, roles: SUPPLY_ROLES, tone: "text-emerald-600 dark:text-emerald-400" },
     ],
   },
   {

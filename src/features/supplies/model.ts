@@ -2,27 +2,35 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@shared/api/api";
 import { entryKeys } from "@features/nurse-entries/model";
 import { refreshAfterSpecChange } from "@features/specification/lib/queries";
+import { formatDay } from "@shared/lib/calendarDay";
 
-// Usluge perionice veša i higijenski paketi: katalog opcija (naziv + cena), unosi po korisniku i
+// Usluge perionice veša, higijenski paketi i dodatne fizikalne terapije: katalog opcija (naziv + cena), unosi po korisniku i
 // od koga je. Od doma = naplata u specifikaciji (unos socijalnog radnika odobrava uprava).
 
-export type SupplyKind = "laundry" | "hygiene";
+export type SupplyKind = "laundry" | "hygiene" | "physio";
 export type SupplyProvider = "home" | "relative" | "guardian" | "self" | "other";
 export type SupplyStatus = "pending" | "processing" | "accepted" | "rejected" | "logged";
 
-export const SUPPLY_KIND: Record<SupplyKind, { title: string; short: string; description: string }> = {
-  laundry: { title: "Usluge perionice veša", short: "Perionica veša", description: "Pranje, peglanje i druge usluge perionice za korisnike." },
-  hygiene: { title: "Higijenski paket", short: "Higijenski paket", description: "Higijenski paketi za korisnike i od koga su." },
+export const SUPPLY_KIND: Record<SupplyKind, { title: string; short: string; description: string; placeholder: string; onlyHome?: boolean }> = {
+  laundry: { title: "Usluge perionice veša", short: "Perionica veša", description: "Pranje, peglanje i druge usluge perionice za korisnike.", placeholder: "npr. Pranje i peglanje" },
+  hygiene: { title: "Higijenski paket", short: "Higijenski paket", description: "Higijenski paketi za korisnike i od koga su.", placeholder: "npr. Mesečni paket" },
+  physio: {
+    title: "Dodatne fizikalne terapije",
+    short: "Dodatna fizikalna",
+    description: "Fizikalne terapije koje korisnik traži pored redovnih — naplaćuju se.",
+    placeholder: "npr. Dve nedeljno",
+    onlyHome: true,
+  },
 };
 
+// Dva izbora pri unosu: od doma (naplaćuje se) ili od porodice, srodnika, staratelja i drugih (samo
+// se beleži; ko tačno — u polje ispod). Stari unosi zadržavaju svoje oznake (PROVIDER_LABEL).
 export const PROVIDERS: Array<{ value: SupplyProvider; label: string; hint: string }> = [
   { value: "home", label: "Od doma", hint: "Naplaćuje se u specifikaciji" },
-  { value: "relative", label: "Od srodnika", hint: "Samo se beleži" },
-  { value: "guardian", label: "Od staratelja", hint: "Samo se beleži" },
-  { value: "self", label: "Od korisnika", hint: "Samo se beleži" },
-  { value: "other", label: "Drugo", hint: "Samo se beleži" },
+  { value: "other", label: "Od porodice, srodnika, staratelja ili drugo", hint: "Ne naplaćuje se, samo se beleži" },
 ];
-export const providerLabel = (p: SupplyProvider) => PROVIDERS.find((x) => x.value === p)?.label ?? p;
+const PROVIDER_LABEL: Record<SupplyProvider, string> = { home: "Od doma", relative: "Od srodnika", guardian: "Od staratelja", self: "Od korisnika", other: "Nije od doma" };
+export const providerLabel = (p: SupplyProvider) => PROVIDER_LABEL[p] ?? p;
 
 export const STATUS_LABEL: Record<SupplyStatus, string> = {
   pending: "Čeka odobrenje",
@@ -31,6 +39,14 @@ export const STATUS_LABEL: Record<SupplyStatus, string> = {
   rejected: "Odbijeno",
   logged: "Zabeleženo",
 };
+
+/** Mesečna usluga: "svakog meseca od 01.09.2026." ili "mesečno, od 01.09.2026. do 30.11.2026." */
+export function recurringText(e: Pick<SupplyEntry, "date" | "endDate">) {
+  return e.endDate ? `mesečno, od ${formatDay(e.date)} do ${formatDay(e.endDate)}` : `svakog meseca od ${formatDay(e.date)}`;
+}
+
+/** Mesečna usluga koja je odobrena i još traje (može da se obustavi) */
+export const isRunning = (e: Pick<SupplyEntry, "recurring" | "status" | "endDate">) => !!e.recurring && e.status === "accepted" && !e.endDate;
 
 export interface SupplyOption {
   _id: string;
@@ -60,14 +76,21 @@ export interface SupplyEntry {
   status: SupplyStatus;
   rejectReason: string;
   chargedPrice: number;
+  /** Naplaćuje se svakog meseca (perioda) od `date` dok se ne obustavi */
+  recurring?: boolean;
+  /** Kada je korisnik prestao da koristi mesečnu uslugu (null = u toku) */
+  endDate?: string | null;
   createdBy: (Person & { role?: string }) | string;
 }
+
+export type FactEntry = Pick<SupplyEntry, "_id" | "kind" | "name" | "amount" | "unitPriceRSD" | "provider" | "providerName" | "date" | "status" | "recurring" | "endDate">;
 
 export interface PatientFacts {
   care: { mobility: string; selfCare: string; communication: string };
   contract: { priceEUR: number | null; room: string; categories: number[] } | null;
-  laundry: Array<Pick<SupplyEntry, "_id" | "kind" | "name" | "amount" | "provider" | "providerName" | "date" | "status">>;
-  hygiene: Array<Pick<SupplyEntry, "_id" | "kind" | "name" | "amount" | "provider" | "providerName" | "date" | "status">>;
+  laundry: FactEntry[];
+  hygiene: FactEntry[];
+  physio: FactEntry[];
   canManage: boolean;
 }
 
@@ -152,6 +175,7 @@ export interface NewSupplyEntry {
   providerName: string;
   date: string;
   note: string;
+  recurring: boolean;
 }
 
 export function useCreateSupplyEntry() {
@@ -178,5 +202,15 @@ export function useReviewSupplyEntry() {
     mutationFn: async ({ entry, accept, reason }: { entry: SupplyEntry; accept: boolean; reason?: string }) =>
       (await api.post(`/api/supplies/entries/${entry._id}/${accept ? "accept" : "reject"}`, accept ? {} : { reason })).data as { message: string },
     onSuccess: (_d, v) => refresh(patientIdOf(v.entry)),
+  });
+}
+
+/** Obustava mesečne usluge (uprava): datum kada je korisnik prestao; prazno = ponovo traje */
+export function useStopSupplyEntry() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ id, endDate }: { id: string; patientId: string; endDate: string }) =>
+      (await api.post(`/api/supplies/entries/${id}/stop`, { endDate })).data as { entry: SupplyEntry; message: string },
+    onSuccess: (_d, v) => refresh(v.patientId),
   });
 }

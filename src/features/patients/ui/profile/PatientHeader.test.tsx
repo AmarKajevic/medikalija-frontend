@@ -40,7 +40,7 @@ describe("PatientHeader: specifikacija", () => {
     await user.click(screen.getByRole("button", { name: "Vanstandardni period" }));
     expect(onOpenNonStandard).toHaveBeenCalled();
     expect(onOpenSpecification).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Napravi specifikaciju" }));
+    await user.click(screen.getByRole("button", { name: /Napravi specifikaciju/ }));
     expect(onOpenSpecification).toHaveBeenCalled();
   });
 

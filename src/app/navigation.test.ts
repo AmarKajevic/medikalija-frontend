@@ -19,8 +19,8 @@ describe("navigacija po ulogama", () => {
     expect(labels("doctor")).toEqual(["Početna", "Korisnici", "Kalendar", "Lekarski izveštaji", "Socijalni karton"]);
   });
 
-  it("socijalni radnik: pacijenti, kalendar, socijalni karton, perionica veša i higijenski paket", () => {
-    expect(labels("social-worker")).toEqual(["Početna", "Korisnici", "Kalendar", "Socijalni karton", "Usluge perionice veša", "Higijenski paket"]);
+  it("socijalni radnik: pacijenti, kalendar, socijalni karton, perionica veša, higijenski paket i dodatna fizikalna", () => {
+    expect(labels("social-worker")).toEqual(["Početna", "Korisnici", "Kalendar", "Socijalni karton", "Usluge perionice veša", "Higijenski paket", "Dodatne fizikalne terapije"]);
   });
 
   it("perionicu i higijenski paket vide admin i socijalni radnik, ne sestra", () => {

@@ -144,6 +144,7 @@ export default function App() {
             <Route path="/approvals" element={managers(<ApprovalsPage />)} />
             <Route path="/laundry" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="laundry" kind="laundry" /></RequireRole>} />
             <Route path="/hygiene-packages" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="hygiene" kind="hygiene" /></RequireRole>} />
+            <Route path="/physio-extras" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="physio" kind="physio" /></RequireRole>} />
             <Route path="/care-log" element={managers(<CareLogPage />)} />
             <Route path="/reports" element={<RequireRole roles={REPORT_READ_ROLES}><ReportsPage /></RequireRole>} />
             <Route path="/reports/:reportId" element={clinical(<ReportPage />)} />

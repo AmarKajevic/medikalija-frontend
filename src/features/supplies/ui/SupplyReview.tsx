@@ -36,7 +36,7 @@ export default function SupplyReview() {
   return (
     <section aria-labelledby="supply-review">
       <h2 id="supply-review" className="mb-2 text-base font-semibold text-gray-900 dark:text-white">
-        Perionica veša i higijenski paketi ({entries.length})
+        Perionica, higijenski paketi i dodatna fizikalna ({entries.length})
       </h2>
       <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
         {entries.map((e) => (
@@ -54,10 +54,11 @@ export default function SupplyReview() {
               </p>
               <p className="text-sm text-gray-700 dark:text-gray-300">
                 {e.name}
-                {e.amount !== 1 && ` × ${String(e.amount).replace(".", ",")}`} · <span className="tabular-nums">{formatRSD(e.unitPriceRSD * e.amount)}</span> · od doma
+                {e.amount !== 1 && ` × ${String(e.amount).replace(".", ",")}`} · <span className="tabular-nums">{formatRSD(e.unitPriceRSD * e.amount)}</span>
+                {e.recurring ? " · svakog meseca dok se ne obustavi" : " · od doma"}
               </p>
               <p className="text-xs text-gray-500">
-                {formatDay(e.date)}
+                {e.recurring ? `od ${formatDay(e.date)}` : formatDay(e.date)}
                 {typeof e.createdBy === "object" && ` · uneo/la ${e.createdBy.name} ${e.createdBy.lastName}`}
                 {e.note && ` · ${e.note}`}
               </p>
