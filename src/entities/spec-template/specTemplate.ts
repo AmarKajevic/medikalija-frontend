@@ -215,6 +215,7 @@ export const PLACEHOLDERS: Array<{ token: string; label: string }> = [
   { token: "{mesto}", label: "mesto" },
   { token: "{pib}", label: "PIB" },
   { token: "{mb}", label: "matični broj" },
+  { token: "{sifra}", label: "šifra delatnosti" },
   { token: "{telefon}", label: "telefon" },
   { token: "{email}", label: "e-mail ustanove" },
   { token: "{web}", label: "sajt" },
@@ -237,6 +238,7 @@ export interface FillVars {
   city?: string;
   taxId?: string;
   regNo?: string;
+  activityCode?: string;
   phone?: string;
   email?: string;
   web?: string;
@@ -260,6 +262,7 @@ export function fillTitle(title: string, vars: FillVars) {
     mesto: vars.city,
     pib: vars.taxId,
     mb: vars.regNo,
+    sifra: vars.activityCode,
     telefon: vars.phone,
     email: vars.email,
     web: vars.web,

@@ -165,6 +165,7 @@ export function fillVarsOf(doc: SpecDocument, period: string, facility: Partial<
     city: facility.city ?? "",
     taxId: facility.taxId ?? "",
     regNo: facility.registrationNumber ?? "",
+    activityCode: facility.activityCode ?? "",
     phone: facility.phone ?? "",
     email: facility.email ?? "",
     web: facility.website ?? "",
