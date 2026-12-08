@@ -11,15 +11,16 @@ export type SupplyKind = "laundry" | "hygiene" | "physio";
 export type SupplyProvider = "home" | "relative" | "guardian" | "self" | "other";
 export type SupplyStatus = "pending" | "processing" | "accepted" | "rejected" | "logged";
 
-export const SUPPLY_KIND: Record<SupplyKind, { title: string; short: string; description: string; placeholder: string; onlyHome?: boolean }> = {
+export const SUPPLY_KIND: Record<SupplyKind, { title: string; short: string; description: string; placeholder: string; recordOnly?: boolean }> = {
   laundry: { title: "Usluge perionice veša", short: "Perionica veša", description: "Pranje, peglanje i druge usluge perionice za korisnike.", placeholder: "npr. Pranje i peglanje" },
   hygiene: { title: "Higijenski paket", short: "Higijenski paket", description: "Higijenski paketi za korisnike i od koga su.", placeholder: "npr. Mesečni paket" },
   physio: {
     title: "Dodatne fizikalne terapije",
     short: "Dodatna fizikalna",
-    description: "Fizikalne terapije koje korisnik traži pored redovnih — naplaćuju se.",
+    description: "Koliko je dodatnih fizikalnih terapija dodeljeno korisniku. Samo evidencija — ne ide u specifikaciju.",
     placeholder: "npr. Dve nedeljno",
-    onlyHome: true,
+    /** Samo se beleži: bez cene, bez „od koga je” i bez specifikacije */
+    recordOnly: true,
   },
 };
 
@@ -130,6 +131,8 @@ export interface EntryFilter {
   kind?: SupplyKind;
   patientId?: string;
   status?: string;
+  /** Samo mesečne usluge koje traju */
+  running?: boolean;
 }
 
 export function useSupplyEntries(filter: EntryFilter, enabled = true) {
@@ -140,6 +143,7 @@ export function useSupplyEntries(filter: EntryFilter, enabled = true) {
       if (filter.kind) p.set("kind", filter.kind);
       if (filter.patientId) p.set("patientId", filter.patientId);
       if (filter.status) p.set("status", filter.status);
+      if (filter.running) p.set("running", "1");
       return (await api.get(`/api/supplies/entries?${p}`)).data.entries as SupplyEntry[];
     },
     enabled,

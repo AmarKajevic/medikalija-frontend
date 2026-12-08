@@ -21,7 +21,6 @@ import {
   PROVIDERS,
   STATUS_LABEL,
   SUPPLY_KIND,
-  isRunning,
   providerLabel,
   recurringText,
   useCreateSupplyEntry,
@@ -70,9 +69,9 @@ export default function SuppliesPage({ kind }: { kind: SupplyKind }) {
       <PageHeader
         title={meta.title}
         description={
-          meta.onlyHome
-            ? `${meta.description} Mesečna usluga se sama upisuje u specifikaciju svakog meseca dok je uprava ne obustavi.`
-            : `${meta.description} Od doma se naplaćuje u specifikaciji (poslednja stavka); od srodnika, staratelja ili korisnika samo se beleži.`
+          meta.recordOnly
+            ? meta.description
+            : `${meta.description} Od doma se naplaćuje u specifikaciji; mesečna usluga se sama upisuje svakog meseca dok je uprava ne obustavi. Od porodice, srodnika ili staratelja samo se beleži.`
         }
       />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(340px,420px)_1fr]">
@@ -81,7 +80,10 @@ export default function SuppliesPage({ kind }: { kind: SupplyKind }) {
           <OptionsCard kind={kind} />
           <NewEntryCard kind={kind} />
         </div>
-        <EntriesCard kind={kind} />
+        <div className="space-y-6">
+          {!meta.recordOnly && <RunningCard kind={kind} />}
+          <EntriesCard kind={kind} />
+        </div>
       </div>
     </>
   );
@@ -95,7 +97,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
   const { data: patientsData } = usePatients();
   const create = useCreateSupplyEntry();
   const meta = SUPPLY_KIND[kind];
-  const empty = { patientId: "", optionId: "", amount: "1", provider: (meta.onlyHome ? "home" : "") as SupplyProvider | "", providerName: "", date: todayKey(), note: "", recurring: true };
+  const empty = { patientId: "", optionId: "", amount: "1", provider: (meta.recordOnly ? "home" : "") as SupplyProvider | "", providerName: "", date: todayKey(), note: "", recurring: true };
   const [f, setF] = useState(empty);
   const set = (p: Partial<typeof f>) => setF((cur) => ({ ...cur, ...p }));
 
@@ -126,7 +128,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
         providerName: f.provider === "home" ? "" : f.providerName,
         date: f.date,
         note: f.note,
-        recurring: f.provider === "home" && f.recurring,
+        recurring: !meta.recordOnly && f.provider === "home" && f.recurring,
       },
       {
         onSuccess: (r) => {
@@ -151,13 +153,13 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
               <option value="">Izaberite...</option>
               {options.map((o) => (
                 <option key={o._id} value={o._id}>
-                  {o.name} — {formatRSD(o.priceRSD)}
+                  {meta.recordOnly ? o.name : `${o.name} — ${formatRSD(o.priceRSD)}`}
                 </option>
               ))}
             </Select>
           </Field>
 
-          {!meta.onlyHome && (
+          {!meta.recordOnly && (
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">Od koga je</legend>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -174,7 +176,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
               </div>
             </fieldset>
           )}
-          {f.provider === "home" && (
+          {f.provider === "home" && !meta.recordOnly && (
             <Checkbox
               id={`${id}-r`}
               checked={f.recurring}
@@ -193,7 +195,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
             <Field label="Količina" htmlFor={`${id}-a`}>
               <Input id={`${id}-a`} inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} />
             </Field>
-            <Field label={f.provider === "home" && f.recurring ? "Od datuma" : "Datum"} htmlFor={`${id}-d`}>
+            <Field label={f.provider === "home" && f.recurring && !meta.recordOnly ? "Od datuma" : "Datum"} htmlFor={`${id}-d`}>
               <DateInput id={`${id}-d`} value={f.date} onChange={(v) => set({ date: v })} />
             </Field>
           </div>
@@ -201,7 +203,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
             <Textarea id={`${id}-n`} rows={2} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} />
           </Field>
 
-          {f.provider === "home" && option && amount > 0 && (
+          {f.provider === "home" && !meta.recordOnly && option && amount > 0 && (
             <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-white/5 dark:text-gray-300">
               Naplata: <strong>{formatRSD(option.priceRSD * amount)}</strong>
               {f.recurring ? " svakog meseca" : ""} —{" "}
@@ -227,13 +229,14 @@ function OptionsCard({ kind }: { kind: SupplyKind }) {
   const [editing, setEditing] = useState<{ id: string; name: string; price: string } | null>(null);
   const [deleting, setDeleting] = useState<SupplyOption | null>(null);
 
+  const recordOnly = !!SUPPLY_KIND[kind].recordOnly;
   const parsePrice = (v: string) => Number(v.replace(/\./g, "").replace(",", "."));
 
   const add = (e: FormEvent) => {
     e.preventDefault();
-    const p = parsePrice(price);
+    const p = recordOnly ? 0 : parsePrice(price);
     if (!name.trim()) return notify.error("Upišite naziv.");
-    if (!(p >= 0) || price.trim() === "") return notify.error("Upišite cenu (0 ako je besplatno).");
+    if (!recordOnly && (!(p >= 0) || price.trim() === "")) return notify.error("Upišite cenu (0 ako je besplatno).");
     save.mutate(
       { name: name.trim(), priceRSD: p },
       {
@@ -250,8 +253,8 @@ function OptionsCard({ kind }: { kind: SupplyKind }) {
   return (
     <Card>
       <CardHeader
-        title="Opcije i cene"
-        description={SUPPLY_KIND[kind].onlyHome ? "Sami dodajte varijante (npr. jedna mesečno, dve nedeljno) sa cenom za mesec, pa ih birajte iz liste." : "Šta dom nudi. Cena se naplaćuje samo kad je od doma."}
+        title={recordOnly ? "Opcije" : "Opcije i cene"}
+        description={recordOnly ? "Sami dodajte varijante (npr. jedna mesečno, dve nedeljno), pa ih birajte iz liste." : "Šta dom nudi. Cena se naplaćuje samo kad je od doma."}
       />
       <CardBody className="space-y-3">
         {isLoading ? null : options.length === 0 ? (
@@ -279,7 +282,7 @@ function OptionsCard({ kind }: { kind: SupplyKind }) {
               ) : (
                 <li key={o._id} className="flex items-center gap-2 py-2">
                   <span className={`min-w-0 flex-1 truncate text-sm ${o.active ? "text-gray-900 dark:text-white" : "text-gray-400 line-through"}`}>{o.name}</span>
-                  <span className="text-sm tabular-nums text-gray-600 dark:text-gray-400">{formatRSD(o.priceRSD)}</span>
+                  {!recordOnly && <span className="text-sm tabular-nums text-gray-600 dark:text-gray-400">{formatRSD(o.priceRSD)}</span>}
                   <button type="button" aria-label={`Izmeni: ${o.name}`} onClick={() => setEditing({ id: o._id, name: o.name, price: String(o.priceRSD).replace(".", ",") })} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
                     <LuPencil className="h-4 w-4" />
                   </button>
@@ -295,9 +298,11 @@ function OptionsCard({ kind }: { kind: SupplyKind }) {
           <Field label="Nova opcija" htmlFor={`${id}-n`}>
             <Input id={`${id}-n`} value={name} maxLength={160} onChange={(e) => setName(e.target.value)} placeholder={SUPPLY_KIND[kind].placeholder} />
           </Field>
-          <Field label="Cena (RSD)" htmlFor={`${id}-c`}>
-            <Input id={`${id}-c`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" className="w-28" />
-          </Field>
+          {!recordOnly && (
+            <Field label="Cena (RSD)" htmlFor={`${id}-c`}>
+              <Input id={`${id}-c`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" className="w-28" />
+            </Field>
+          )}
           <Button type="submit" variant="outline" startIcon={<LuPlus className="h-4 w-4" />} loading={save.isPending}>
             Dodaj
           </Button>
@@ -325,13 +330,72 @@ function OptionsCard({ kind }: { kind: SupplyKind }) {
   );
 }
 
+// Mesečne usluge koje traju: uprava ovde bira dan kada je korisnik prestao (Obustavi)
+function RunningCard({ kind }: { kind: SupplyKind }) {
+  const { user } = useAuth();
+  const manager = isManager(user?.role);
+  const { data: running = [], isLoading } = useSupplyEntries({ kind, running: true });
+  const [stopping, setStopping] = useState<StopTarget | null>(null);
+
+  return (
+    <Card>
+      <CardHeader
+        icon={<LuCirclePause />}
+        title={`Mesečne usluge u toku${running.length ? ` (${running.length})` : ""}`}
+        description={
+          manager
+            ? "Naplaćuju se same svakog meseca. Kad korisnik prestane, kliknite Obustavi i izaberite datum."
+            : "Naplaćuju se same svakog meseca. Kad korisnik prestane, uprava ih obustavlja."
+        }
+      />
+      <CardBody className="p-0 sm:p-0">
+        {isLoading ? null : running.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-gray-500">
+            Nema mesečnih usluga u toku. Usluga unesena „od doma” sa uključenim „Naplaćuje se svakog meseca” pojavljuje se ovde, sa dugmetom Obustavi.
+          </p>
+        ) : (
+          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+            {running.map((e) => (
+              <li key={e._id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-gray-900 dark:text-white">
+                    {typeof e.patient === "object" ? (
+                      <Link to={paths.patient(e.patient._id)} className="hover:underline">
+                        {e.patient.name} {e.patient.lastName}
+                      </Link>
+                    ) : (
+                      "Korisnik"
+                    )}
+                  </p>
+                  <p className="text-sm text-gray-700 dark:text-gray-300">
+                    {e.name} · <span className="tabular-nums">{formatRSD(e.unitPriceRSD * e.amount)}</span> · {recurringText(e)}
+                  </p>
+                </div>
+                {manager && (
+                  <Button
+                    variant="danger"
+                    startIcon={<LuCirclePause className="h-4 w-4" />}
+                    onClick={() => setStopping({ _id: e._id, patientId: typeof e.patient === "string" ? e.patient : e.patient._id, name: e.name, date: e.date })}
+                  >
+                    Obustavi
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardBody>
+      <StopSupplyDialog target={stopping} onClose={() => setStopping(null)} />
+    </Card>
+  );
+}
+
 function EntriesCard({ kind }: { kind: SupplyKind }) {
   const { user } = useAuth();
   const manager = isManager(user?.role);
   const { data: entries = [], isLoading } = useSupplyEntries({ kind });
   const remove = useDeleteSupplyEntry();
   const [deleting, setDeleting] = useState<SupplyEntry | null>(null);
-  const [stopping, setStopping] = useState<StopTarget | null>(null);
 
   const canDelete = (e: SupplyEntry) =>
     manager || (typeof e.createdBy === "object" && String(e.createdBy._id) === String(user?._id) && e.status !== "accepted" && e.status !== "processing");
@@ -359,9 +423,15 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
                   </p>
                   <p className="text-sm text-gray-700 dark:text-gray-300">
                     {e.name}
-                    {e.amount !== 1 && ` × ${String(e.amount).replace(".", ",")}`} · {providerLabel(e.provider)}
-                    {e.providerName && ` (${e.providerName})`}
-                    {e.provider === "home" && <span className="tabular-nums text-gray-500"> · {formatRSD(e.unitPriceRSD * e.amount)}</span>}
+                    {e.amount !== 1 && ` × ${String(e.amount).replace(".", ",")}`}
+                    {!SUPPLY_KIND[kind].recordOnly && (
+                      <>
+                        {" "}
+                        · {providerLabel(e.provider)}
+                        {e.providerName && ` (${e.providerName})`}
+                        {e.provider === "home" && <span className="tabular-nums text-gray-500"> · {formatRSD(e.unitPriceRSD * e.amount)}</span>}
+                      </>
+                    )}
                   </p>
                   {e.recurring && <p className="text-xs font-medium text-gray-600 dark:text-gray-400">{recurringText(e)}</p>}
                   {e.note && <p className="text-xs text-gray-500">{e.note}</p>}
@@ -370,16 +440,6 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
                 <Badge size="sm" color={e.recurring && e.endDate ? "light" : STATUS_COLOR[e.status]}>
                   {e.recurring && e.status === "accepted" ? (e.endDate ? "Obustavljeno" : "U toku") : STATUS_LABEL[e.status]}
                 </Badge>
-                {manager && isRunning(e) && (
-                  <Button
-                    size="sm"
-                    variant="dangerSoft"
-                    startIcon={<LuCirclePause className="h-4 w-4" />}
-                    onClick={() => setStopping({ _id: e._id, patientId: typeof e.patient === "string" ? e.patient : e.patient._id, name: e.name, date: e.date })}
-                  >
-                    Obustavi
-                  </Button>
-                )}
                 {canDelete(e) && (
                   <button type="button" aria-label="Obriši unos" onClick={() => setDeleting(e)} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
                     <LuTrash2 className="h-4 w-4" />
@@ -414,7 +474,6 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
         }
         confirmText="Obriši"
       />
-      <StopSupplyDialog target={stopping} onClose={() => setStopping(null)} />
     </Card>
   );
 }
