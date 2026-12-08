@@ -49,6 +49,7 @@ const BY_PATH: Record<string, () => Promise<unknown>> = {
   [paths.approvals]: pages.ApprovalsPage,
   [paths.laundry]: pages.SuppliesPage,
   [paths.hygiene]: pages.SuppliesPage,
+  [paths.physioExtras]: pages.SuppliesPage,
   [paths.careLog]: pages.CareLogPage,
   [paths.reports]: pages.ReportsPage,
   [paths.social]: pages.SocialPage,

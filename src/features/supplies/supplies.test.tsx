@@ -74,9 +74,10 @@ describe("Usluge perionice veša", () => {
     expect(notify.success).toHaveBeenCalledWith("Poslato upravi na odobrenje.");
   });
 
-  it("od srodnika: polje Ko tačno; nova opcija u cenovniku", async () => {
+  it("dva izbora: od doma i od porodice/drugo (polje Ko tačno); nova opcija u cenovniku", async () => {
     const { user } = renderWithProviders(<SuppliesPage kind="laundry" />);
-    await user.click(await screen.findByText("Od srodnika"));
+    await user.click(await screen.findByText("Od porodice, srodnika, staratelja ili drugo"));
+    expect(screen.queryByText("Od srodnika")).toBeNull();
     expect(screen.getByLabelText("Ko tačno (nije obavezno)")).toBeInTheDocument();
 
     api.post.mockResolvedValueOnce({ data: { option: { ...option, _id: "o2", name: "Hemijsko čišćenje" } } });
@@ -103,6 +104,38 @@ describe("odobravanje i karton", () => {
     expect(await screen.findByText("Polupokretan, hoda uz hodalicu")).toBeInTheDocument();
     expect(screen.getByText(/950,00 € mesečno/)).toBeInTheDocument();
     expect(screen.getByText(/od srodnika \(ćerka Jovana\)/i)).toBeInTheDocument();
-    expect(screen.getByText("Nema unosa")).toBeInTheDocument();
+    expect(screen.getAllByText("Nema unosa")).toHaveLength(2);
+    expect(screen.getByText("Dodatne fizikalne terapije")).toBeInTheDocument();
+  });
+});
+
+describe("dodatne fizikalne terapije i mesečne usluge", () => {
+  it("fizikalna: nema izbora od koga je, svakog meseca je uključeno", async () => {
+    const { user } = renderWithProviders(<SuppliesPage kind="physio" />);
+    expect(await screen.findByRole("heading", { name: "Dodatne fizikalne terapije" })).toBeInTheDocument();
+    expect(screen.queryByText("Od doma")).toBeNull();
+    expect(screen.getByLabelText(/Naplaćuje se svakog meseca/)).toBeChecked();
+    expect(screen.getByLabelText("Od datuma")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Korisnik"));
+    await user.click(await screen.findByRole("option", { name: /Jovanović Milica/ }));
+    await waitFor(() => expect(screen.getByLabelText("Opcija")).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText("Opcija"), "o1");
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", provider: "home", recurring: true })));
+  });
+
+  it("uprava obustavlja mesečnu uslugu sa kartona korisnika, sa izabranim datumom", async () => {
+    auth.user.role = "admin";
+    const running = { _id: "r1", kind: "laundry", name: "Pranje", amount: 1, unitPriceRSD: 2500, provider: "home", providerName: "", date: "2026-09-01T00:00:00Z", status: "accepted", recurring: true, endDate: null };
+    api.get.mockImplementation(async () => ({ data: { care: { mobility: "", selfCare: "", communication: "" }, contract: null, laundry: [running], hygiene: [], physio: [], canManage: true } }));
+    api.post.mockResolvedValue({ data: { message: "Usluga je obustavljena.", entry: {} } });
+    const { user } = renderWithProviders(<PatientFacts patientId="p1" />);
+    expect(await screen.findByText(/svakog meseca od 01\.09\.2026/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Obustavi" }));
+    const dialog = await screen.findByRole("dialog", { name: /Obustaviti uslugu/ });
+    expect(within(dialog).getByLabelText(/Kada je korisnik prestao/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Obustavi" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries/r1/stop", { endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
+    expect(notify.success).toHaveBeenCalledWith("Usluga je obustavljena.");
   });
 });

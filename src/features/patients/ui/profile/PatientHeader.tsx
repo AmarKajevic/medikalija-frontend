@@ -106,13 +106,13 @@ export default function PatientHeader({ patient, canManage, canViewSchedule = ca
             </Button>
           )}
           {canManage && !discharged && onOpenNonStandard && (
-            <Button size="sm" variant="outline" onClick={onOpenNonStandard} startIcon={<LuCalendarRange className="h-4 w-4" />} title="Specifikacija za ručno izabrane datume, van redovnih perioda">
+            <Button size="sm" variant="orange" onClick={onOpenNonStandard} startIcon={<LuCalendarRange className="h-4 w-4" />} title="Specifikacija za ručno izabrane datume, van redovnih perioda">
               Vanstandardni period
             </Button>
           )}
           {canManage && !discharged && (
             <Button size="sm" onClick={onOpenSpecification} startIcon={<LuPlus className="h-4 w-4" />}>
-              Napravi specifikaciju
+              Napravi specifikaciju za redovnog pacijenta
             </Button>
           )}
         </div>
