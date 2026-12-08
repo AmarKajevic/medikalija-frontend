@@ -52,7 +52,7 @@ describe("placePart", () => {
   };
 
   it("iznad/ispod pravi poseban red; levo/desno spaja u isti red", () => {
-    expect(line(header).slice(0, 4)).toEqual(["logo", "name", "subtitle", "address · city · pib · mb · phone · email · web"]);
+    expect(line(header).slice(0, 4)).toEqual(["logo", "name", "subtitle", "address · city · pib · mb · activity · phone · email · web"]);
     const a = placePart("header", header, "pib", "name", "top");
     expect(line(a).slice(0, 3)).toEqual(["logo", "pib", "name"]);
     const b = placePart("header", header, "phone", "name", "right");
@@ -60,7 +60,7 @@ describe("placePart", () => {
     // Prvi u redu otišao: sledeći postaje početak reda
     const c = placePart("header", header, "address", "logo", "top");
     expect(line(c).slice(0, 4)).toEqual(["address", "logo", "name", "subtitle"]);
-    expect(line(c)[4]).toBe("city · pib · mb · phone · email · web");
+    expect(line(c)[4]).toBe("city · pib · mb · activity · phone · email · web");
   });
 
   it("kolone tabele: samo pre/posle među kolonama, redovi ostaju na mestu", () => {

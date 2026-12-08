@@ -49,6 +49,7 @@ const SECTIONS: Array<{ title: string; description: string; icon: React.ReactNod
       { key: "city", label: "Mesto", placeholder: "npr. 21000 Novi Sad" },
       { key: "taxId", label: "PIB" },
       { key: "registrationNumber", label: "Matični broj" },
+      { key: "activityCode", label: "Šifra delatnosti", placeholder: "npr. 8730" },
       { key: "phone", label: "Telefon", type: "tel" },
       { key: "email", label: "E-mail", type: "email" },
       { key: "website", label: "Sajt", placeholder: "www.primer.rs" },

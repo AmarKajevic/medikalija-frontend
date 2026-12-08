@@ -11,6 +11,8 @@ export interface Facility {
   city: string;
   taxId: string;
   registrationNumber: string;
+  /** Šifra delatnosti (npr. 8730) */
+  activityCode: string;
   phone: string;
   email: string;
   website: string;
@@ -26,6 +28,7 @@ export const DEFAULT_FACILITY: Facility = {
   city: "",
   taxId: "",
   registrationNumber: "",
+  activityCode: "",
   phone: "",
   email: "",
   website: "",
@@ -68,6 +71,7 @@ export function facilityContactLine(f: Facility): string {
     place,
     f.taxId && `PIB ${f.taxId}`,
     f.registrationNumber && `MB ${f.registrationNumber}`,
+    f.activityCode && `Šifra delatnosti ${f.activityCode}`,
     f.phone && `Tel. ${f.phone}`,
     f.email,
     f.website,
