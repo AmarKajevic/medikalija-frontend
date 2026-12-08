@@ -97,7 +97,7 @@ function Recent({ list, onStop }: { list: FactEntry[]; onStop?: (e: FactEntry) =
           ) : (
             <span className="text-gray-500">
               {" "}
-              · {providerLabel(e.provider)}
+              {e.kind === "physio" ? (e.amount !== 1 ? `× ${String(e.amount).replace(".", ",")} ` : "") : `· ${providerLabel(e.provider)}`}
               {e.providerName && ` (${e.providerName})`} · {formatDay(e.date)}
               {e.status === "pending" && ` · ${STATUS_LABEL.pending.toLowerCase()}`}
             </span>

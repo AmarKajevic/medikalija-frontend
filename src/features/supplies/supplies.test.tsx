@@ -110,18 +110,39 @@ describe("odobravanje i karton", () => {
 });
 
 describe("dodatne fizikalne terapije i mesečne usluge", () => {
-  it("fizikalna: nema izbora od koga je, svakog meseca je uključeno", async () => {
+  it("fizikalna: samo evidencija — bez cene, bez od koga je i bez naplate", async () => {
     const { user } = renderWithProviders(<SuppliesPage kind="physio" />);
     expect(await screen.findByRole("heading", { name: "Dodatne fizikalne terapije" })).toBeInTheDocument();
+    expect(screen.getByText(/ne ide u specifikaciju/)).toBeInTheDocument();
     expect(screen.queryByText("Od doma")).toBeNull();
-    expect(screen.getByLabelText(/Naplaćuje se svakog meseca/)).toBeChecked();
-    expect(screen.getByLabelText("Od datuma")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Naplaćuje se svakog meseca/)).toBeNull();
+    expect(screen.queryByLabelText("Cena (RSD)")).toBeNull();
+    expect(screen.queryByText(/Mesečne usluge u toku/)).toBeNull();
     await user.click(screen.getByLabelText("Korisnik"));
     await user.click(await screen.findByRole("option", { name: /Jovanović Milica/ }));
     await waitFor(() => expect(screen.getByLabelText("Opcija")).toBeEnabled());
     await user.selectOptions(screen.getByLabelText("Opcija"), "o1");
+    expect(screen.queryByText(/Naplata:/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", provider: "home", recurring: true })));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", recurring: false })));
+  });
+
+  it("perionica: uprava vidi mesečne usluge u toku i obustavlja ih sa izabranim datumom", async () => {
+    auth.user.role = "admin";
+    const running = { ...pendingEntry, _id: "r1", kind: "laundry", name: "Pranje", status: "accepted", recurring: true, endDate: null, date: "2026-09-01T00:00:00Z" };
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/supplies/options")) return { data: { options: [option] } };
+      if (url.startsWith("/api/supplies/entries")) return { data: { entries: url.includes("running=1") ? [running] : [] } };
+      return { data: { patients: [] } };
+    });
+    api.post.mockResolvedValue({ data: { message: "Usluga je obustavljena.", entry: {} } });
+    const { user } = renderWithProviders(<SuppliesPage kind="laundry" />);
+    expect(await screen.findByText(/Mesečne usluge u toku \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/svakog meseca od 01\.09\.2026/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Obustavi" }));
+    const dialog = await screen.findByRole("dialog", { name: /Obustaviti uslugu/ });
+    await user.click(within(dialog).getByRole("button", { name: "Obustavi" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries/r1/stop", { endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
   });
 
   it("uprava obustavlja mesečnu uslugu sa kartona korisnika, sa izabranim datumom", async () => {
