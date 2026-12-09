@@ -49,13 +49,15 @@ describe("Stranica Kombinacije stavki", () => {
   it("admin sastavlja kombinaciju od materijala i usluge i čuva je", async () => {
     const { user } = renderWithProviders(<BundlesPage />);
     expect(await screen.findByText("Još nema kombinacija")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: /Nova kombinacija|Napravi prvu kombinaciju/ })[0]);
+    expect(screen.getByRole("dialog", { name: "Nova kombinacija" })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Naziv"), "Previjanje rane");
     await user.selectOptions(screen.getByLabelText("Vrsta"), "article");
     await user.type(screen.getByLabelText("Stavka"), "gaza");
     await user.click(await screen.findByRole("option", { name: /Gaza sterilna/ }));
-    await user.clear(screen.getByLabelText("Količina"));
-    await user.type(screen.getByLabelText("Količina"), "2");
+    await user.clear(screen.getByLabelText("Količina", { exact: true }));
+    await user.type(screen.getByLabelText("Količina", { exact: true }), "2");
     await user.click(screen.getByRole("button", { name: "Dodaj stavku" }));
 
     await user.selectOptions(screen.getByLabelText("Vrsta"), "professional");
@@ -67,7 +69,7 @@ describe("Stranica Kombinacije stavki", () => {
     expect(within(list).getByText("Gaza sterilna")).toBeInTheDocument();
     expect(within(list).getByText("Previjanje")).toBeInTheDocument();
     // 2 × 40 + 500
-    expect(screen.getByText(/Ukupno po cenovniku/)).toHaveTextContent(/580/);
+    expect(within(list).getByText(/580/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sačuvaj kombinaciju" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
@@ -85,6 +87,7 @@ describe("Stranica Kombinacije stavki", () => {
   it("ne čuva kombinaciju bez naziva ili bez stavki", async () => {
     const { user } = renderWithProviders(<BundlesPage />);
     await screen.findByText("Još nema kombinacija");
+    await user.click(screen.getAllByRole("button", { name: /Nova kombinacija/ })[0]);
     await user.click(screen.getByRole("button", { name: "Sačuvaj kombinaciju" }));
     expect(api.post).not.toHaveBeenCalled();
     expect(notify.error).toHaveBeenCalled();
@@ -96,6 +99,30 @@ describe("Stranica Kombinacije stavki", () => {
     expect(await screen.findByText("Previjanje rane")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Izmeni/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Obriši/ })).toBeInTheDocument();
+    // 2 × 40 + 500
+    expect(screen.getByText("580,00 RSD")).toBeInTheDocument();
+  });
+
+  it("pretraga po nazivu ili po stavci", async () => {
+    bundles = [bundle, { ...bundle, _id: "b2", name: "Infuzija", items: [{ kind: "medicine", ref: "m1", name: "Paracetamol 500mg", amount: 1 }] }];
+    const { user } = renderWithProviders(<BundlesPage />);
+    await screen.findByText("Infuzija");
+    await user.type(screen.getByLabelText("Pretraži kombinacije"), "paracet");
+    expect(screen.getByText("Infuzija")).toBeInTheDocument();
+    expect(screen.queryByText("Previjanje rane")).not.toBeInTheDocument();
+    expect(screen.getByText("Pronađeno 1 od 2")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Pretraži kombinacije"));
+    await user.type(screen.getByLabelText("Pretraži kombinacije"), "xyz");
+    expect(screen.getByText(/Nema kombinacija za/)).toBeInTheDocument();
+  });
+
+  it("izmena otvara prozor sa postojećim stavkama", async () => {
+    bundles = [bundle];
+    const { user } = renderWithProviders(<BundlesPage />);
+    await user.click(await screen.findByRole("button", { name: /Izmeni/ }));
+    const dialog = screen.getByRole("dialog", { name: /Izmena kombinacije: Previjanje rane/ });
+    expect(within(dialog).getByLabelText("Naziv")).toHaveValue("Previjanje rane");
+    expect(within(dialog).getByLabelText("Količina: Gaza sterilna")).toHaveValue("2");
   });
 });
 
@@ -108,6 +135,18 @@ describe("Dodavanje kombinacije u specifikaciju", () => {
     await user.click(screen.getByRole("button", { name: /Dodaj u specifikaciju/ }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/bundles/b1/charge", expect.objectContaining({ patientId: "p1", specificationId: "sp1" })));
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Dodato u specifikaciju: Previjanje rane."));
+  });
+
+  it("pretraga u specifikaciji (može biti mnogo kombinacija)", async () => {
+    bundles = [bundle, { ...bundle, _id: "b2", name: "Infuzija", items: [{ kind: "medicine", ref: "m1", name: "Paracetamol 500mg", amount: 1 }] }];
+    const { user } = renderWithProviders(<AddBundleForm patientId="p1" specificationId="sp1" />);
+    await screen.findByText("Infuzija");
+    await user.type(screen.getByLabelText("Pretraži kombinacije"), "gaza");
+    expect(screen.getByText("Previjanje rane")).toBeInTheDocument();
+    expect(screen.queryByText("Infuzija")).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Pretraži kombinacije"));
+    await user.type(screen.getByLabelText("Pretraži kombinacije"), "xyz");
+    expect(screen.getByText(/Nema kombinacija za/)).toBeInTheDocument();
   });
 
   it("bez kombinacija: admin dobija link da napravi novu", async () => {
