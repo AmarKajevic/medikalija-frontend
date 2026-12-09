@@ -1,7 +1,7 @@
 import { ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { LuActivity, LuBoxes, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuFolderOpen, LuHandHeart, LuHeartHandshake, LuNotebookPen, LuPackage, LuPencil, LuPill, LuReceipt, LuSettings, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
+import { LuActivity, LuBedDouble, LuBoxes, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuFolderOpen, LuHandHeart, LuHeartHandshake, LuNotebookPen, LuPackage, LuPencil, LuPill, LuReceipt, LuSettings, LuShirt, LuSparkles, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
 import { api } from "@shared/api/api";
 import { isManager, paths } from "@app/paths";
 import { useAuth } from "@app/providers/AuthContext";
@@ -27,6 +27,8 @@ export interface StaffActivity {
   title: string;
   detail: string;
   status: Status;
+  /** Oblast radnje (npr. "Analize" kad je menjan cenovnik analiza) — prikazuje se kao vrsta */
+  area?: string;
 }
 
 const KIND: Record<Kind, { label: string; icon: ReactNode }> = {
@@ -34,7 +36,7 @@ const KIND: Record<Kind, { label: string; icon: ReactNode }> = {
   medicine: { label: "Lek", icon: <LuPill /> },
   article: { label: "Potrošni materijal", icon: <LuPackage /> },
   care: { label: "Nega", icon: <LuHeartHandshake /> },
-  physio: { label: "fizikalna terapija", icon: <LuActivity /> },
+  physio: { label: "Fizikalna terapija", icon: <LuActivity /> },
   analysis: { label: "Analize", icon: <LuFlaskConical /> },
   social: { label: "Socijalna beleška", icon: <LuHandHeart /> },
   medical: { label: "Lekarski izveštaj", icon: <LuStethoscope /> },
@@ -54,6 +56,20 @@ const KIND: Record<Kind, { label: string; icon: ReactNode }> = {
 
 // Nepoznata vrsta (npr. nova na serveru) se prikazuje kao opšta izmena
 const kindOf = (k: string) => KIND[k as Kind] ?? KIND.other;
+
+// Oblast iz zapisnika (cenovnik analiza, perionica...) ima prednost nad opštom vrstom ("Šabloni i cene")
+const AREA_ICON: Record<string, ReactNode> = {
+  Analize: <LuFlaskConical />,
+  Nega: <LuHeartHandshake />,
+  "Fizikalna terapija": <LuActivity />,
+  "Dodatne fizikalne terapije": <LuActivity />,
+  "Učinak rada": <LuNotebookPen />,
+  Smeštaj: <LuBedDouble />,
+  "Perionica veša": <LuShirt />,
+  "Higijenski paket": <LuSparkles />,
+  Kalendar: <LuCalendarDays />,
+};
+const shownKind = (a: Pick<StaffActivity, "kind" | "area">) => (a.area ? { label: a.area, icon: AREA_ICON[a.area] ?? kindOf(a.kind).icon } : kindOf(a.kind));
 
 const STATUS: Record<Status, { label: string; color: BadgeColor } | null> = {
   pending: { label: "Čeka odobrenje", color: "warning" },
@@ -116,8 +132,9 @@ export default function ActivityPage() {
     }
     return [...map.values()].sort((a, b) => b.count - a.count);
   }, [data]);
-  const kinds = useMemo(() => [...new Set(data.map((a) => a.kind))], [data]);
-  const rows = useMemo(() => data.filter((a) => (!person || a.by?._id === person) && (!kind || a.kind === kind)), [data, person, kind]);
+  // Filter po vrsti onako kako je prikazana (npr. "Analize" = analize za korisnike i cenovnik analiza)
+  const kinds = useMemo(() => [...new Set(data.map((a) => shownKind(a).label))].sort((a, b) => a.localeCompare(b, "sr")), [data]);
+  const rows = useMemo(() => data.filter((a) => (!person || a.by?._id === person) && (!kind || shownKind(a).label === kind)), [data, person, kind]);
 
   const columns: Column<StaffActivity>[] = [
     {
@@ -159,12 +176,12 @@ export default function ActivityPage() {
       header: "Šta je dodato",
       cell: (a) => (
         <span className="flex min-w-0 items-start gap-2">
-          <span className="mt-0.5 text-gray-400" title={kindOf(a.kind).label}>
-            {kindOf(a.kind).icon}
+          <span className="mt-0.5 text-gray-400" title={shownKind(a).label}>
+            {shownKind(a).icon}
           </span>
           <span className="min-w-0">
             <span className="block text-gray-800 dark:text-gray-200">
-              <span className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{kindOf(a.kind).label}</span>
+              <span className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{shownKind(a).label}</span>
               {a.kind !== "note" && <> · {a.kind === "medical" || a.kind === "physioReport" ? <Link to={a.kind === "medical" ? paths.report(a.id) : paths.physioReport(a.id)} className="text-brand-600 hover:underline dark:text-brand-400">{a.title}</Link> : a.title}</>}
             </span>
             {a.performedAt && new Date(a.performedAt).toDateString() !== new Date(a.at).toDateString() && (
@@ -227,7 +244,7 @@ export default function ActivityPage() {
           data={rows}
           loading={isLoading}
           getRowId={(a) => `${a.kind}-${a.id}`}
-          searchText={(a) => `${fullName(a.by)} ${fullName(a.patient)} ${kindOf(a.kind).label} ${a.title} ${a.detail}`}
+          searchText={(a) => `${fullName(a.by)} ${fullName(a.patient)} ${shownKind(a).label} ${a.title} ${a.detail}`}
           searchPlaceholder="Pretraži osoblje, pacijenta, unos..."
           initialSort={{ id: "at", dir: "desc" }}
           pageSize={25}
@@ -247,7 +264,7 @@ export default function ActivityPage() {
                   <option value="">Sve vrste</option>
                   {kinds.map((k) => (
                     <option key={k} value={k}>
-                      {kindOf(k).label}
+                      {k}
                     </option>
                   ))}
                 </Select>
