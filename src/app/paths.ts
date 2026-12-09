@@ -40,6 +40,7 @@ export const paths = {
   laundry: "/laundry",
   hygiene: "/hygiene-packages",
   physioExtras: "/physio-extras",
+  bundles: "/bundles",
   careLog: "/care-log",
 
   reports: "/reports",

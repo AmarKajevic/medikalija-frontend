@@ -52,7 +52,7 @@ describe("ActivityPage", () => {
     expect(tableRows()).toHaveLength(1);
     expect(screen.getByText(/Grupna fizikalna terapija/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Fica Fizio/ }));
-    await user.selectOptions(screen.getByLabelText("Vrsta unosa"), "medicine");
+    await user.selectOptions(screen.getByLabelText("Vrsta unosa"), "Lek");
     expect(tableRows()).toHaveLength(1);
     expect(screen.getByText(/Andol × 2/)).toBeInTheDocument();
   });
@@ -87,8 +87,28 @@ describe("ActivityPage", () => {
     expect(await screen.findByText(/Novi korisnik/)).toBeInTheDocument();
     expect(screen.getByText("Brufen")).toBeInTheDocument();
     expect(screen.getByText(/Izmena \(POST/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Vrsta unosa"), "inventory");
+    await user.selectOptions(screen.getByLabelText("Vrsta unosa"), "Zalihe");
     expect(tableRows()).toHaveLength(1);
     expect(screen.getByText(/Lek dodat na stanje/)).toBeInTheDocument();
+  });
+
+  it("cenovnik analiza se vidi kao Analize (ne Šabloni i cene); filter Analize obuhvata i analize za korisnike", async () => {
+    const ana = { _id: "a1", name: "Ana", lastName: "Admin", role: "admin" };
+    api.get.mockResolvedValue({
+      data: {
+        activity: [
+          { id: "c1", kind: "catalog", area: "Analize", at: at(13), patient: null, by: ana, title: "Nova analiza u cenovniku", detail: "CRP", status: "log" },
+          { id: "c2", kind: "analysis", at: at(12), patient: milica, by: ana, title: "Krvna slika", detail: "Leukociti, Eritrociti", status: "direct" },
+          { id: "c3", kind: "catalog", area: "Smeštaj", at: at(11), patient: null, by: ana, title: "Nova cena smeštaja", detail: "30 dana", status: "log" },
+        ],
+      },
+    });
+    const { user } = renderWithProviders(<ActivityPage />);
+    expect(await screen.findByText(/Nova analiza u cenovniku/)).toBeInTheDocument();
+    expect(screen.queryByText("Šabloni i cene")).toBeNull();
+    const options = Array.from((screen.getByLabelText("Vrsta unosa") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(options).toEqual(["Sve vrste", "Analize", "Smeštaj"]);
+    await user.selectOptions(screen.getByLabelText("Vrsta unosa"), "Analize");
+    expect(tableRows()).toHaveLength(2);
   });
 });

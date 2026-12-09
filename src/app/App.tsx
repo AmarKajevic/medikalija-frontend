@@ -33,6 +33,7 @@ const FacilitySettingsPage = lazy(pages.FacilitySettingsPage);
 const PhysioPage = lazy(pages.PhysioPage);
 const ApprovalsPage = lazy(pages.ApprovalsPage);
 const SuppliesPage = lazy(pages.SuppliesPage);
+const BundlesPage = lazy(pages.BundlesPage);
 const CareLogPage = lazy(pages.CareLogPage);
 const ReportsPage = lazy(pages.ReportsPage);
 const ReportPage = lazy(pages.ReportPage);
@@ -145,6 +146,8 @@ export default function App() {
             <Route path="/laundry" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="laundry" kind="laundry" /></RequireRole>} />
             <Route path="/hygiene-packages" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="hygiene" kind="hygiene" /></RequireRole>} />
             <Route path="/physio-extras" element={<RequireRole roles={SUPPLY_ROLES}><SuppliesPage key="physio" kind="physio" /></RequireRole>} />
+            {/* Kombinacije stavki (lekovi, materijal, analize, usluge, troškovi) za specifikaciju: pravi admin */}
+            <Route path="/bundles" element={<RequireRole roles={["admin"]}><BundlesPage /></RequireRole>} />
             <Route path="/care-log" element={managers(<CareLogPage />)} />
             <Route path="/reports" element={<RequireRole roles={REPORT_READ_ROLES}><ReportsPage /></RequireRole>} />
             <Route path="/reports/:reportId" element={clinical(<ReportPage />)} />

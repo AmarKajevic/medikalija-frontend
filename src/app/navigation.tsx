@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { LuActivity, LuArchive, LuBell, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuHandHeart, LuHouse, LuLayers, LuNotebookPen, LuPackage, LuPackageOpen, LuPill, LuSettings, LuShirt, LuSparkles, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
+import { LuActivity, LuArchive, LuBoxes, LuBell, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuFlaskConical, LuHandHeart, LuHouse, LuLayers, LuNotebookPen, LuPackage, LuPackageOpen, LuPill, LuSettings, LuShirt, LuSparkles, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
 import { CARE_ROLES, MANAGER_ROLES, paths, REPORT_READ_ROLES, Role, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES, SUPPLY_ROLES } from "@app/paths";
 
 export interface NavItem {
@@ -67,6 +67,8 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { label: "Analize", to: paths.analyses, icon: <LuFlaskConical />, roles: MANAGER_ROLES, tone: "text-violet-500 dark:text-violet-400" },
       { label: "Kombinacije analiza", to: paths.combinations, icon: <LuLayers />, roles: MANAGER_ROLES, tone: "text-fuchsia-500 dark:text-fuchsia-400" },
+      // Lekovi + materijal + usluge u jednoj kombinaciji, za specifikaciju jednim klikom
+      { label: "Kombinacije stavki", to: paths.bundles, icon: <LuBoxes />, roles: ["admin"], tone: "text-amber-600 dark:text-amber-400" },
       // Šabloni (osoblje, nega, fizikalna) i cenovnici (smeštaj, usluge, drugi troškovi) na jednoj stranici
       { label: "Šabloni i cene", to: paths.catalog, icon: <LuClipboardList />, roles: MANAGER_ROLES, matchPrefix: true, tone: "text-cyan-600 dark:text-cyan-400" },
     ],
