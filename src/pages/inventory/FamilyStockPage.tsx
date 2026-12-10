@@ -124,7 +124,7 @@ function FamilyMedicinesList({ patientId, manager }: { patientId: string; manage
       <ul className="divide-y divide-gray-100 dark:divide-gray-800">
         {data.map((r) => (
           <li key={r._id} className="flex flex-wrap items-center gap-3 py-3">
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-white">{r.medicine?.name}</span>
+            <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.medicine?.name}</span>
             <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.quantity)} kom.</span>
             <div className="flex gap-1">
               <Button variant="ghost" size="xs" startIcon={<LuArchive className="h-3.5 w-3.5" />} onClick={() => open("reserve", r)}>
@@ -197,7 +197,7 @@ function FamilyArticlesList({ patientId }: { patientId: string }) {
     <ul className="divide-y divide-gray-100 dark:divide-gray-800">
       {rows.map((r) => (
         <li key={r._id} className="flex items-center gap-3 py-3">
-          <span className="flex-1 truncate text-sm font-medium text-gray-900 dark:text-white">{r.name}</span>
+          <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.name}</span>
           <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.familyQuantity)} kom.</span>
         </li>
       ))}

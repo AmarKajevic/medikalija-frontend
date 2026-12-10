@@ -138,7 +138,7 @@ export default function GlobalSearch() {
                         }`}
                       >
                         <span className="text-gray-400">{g.icon}</span>
-                        <span className="flex-1 truncate text-gray-800 dark:text-gray-200">{r.name}</span>
+                        <span className="min-w-0 flex-1 break-words text-gray-800 dark:text-gray-200">{r.name}</span>
                         {r.type !== "patient" && r.quantity !== undefined && (
                           <span className="text-xs tabular-nums text-gray-400">{r.quantity} kom.</span>
                         )}

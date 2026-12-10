@@ -65,7 +65,7 @@ export function LodgingRows({ billing, nextPeriodLabel, onEdit, readOnly }: { bi
         {rows.map((r) => (
           <li key={r.kind} className="group flex items-center gap-3 rounded-lg px-1 py-2 hover:bg-gray-50 dark:hover:bg-white/[0.03]">
             <div className="min-w-0 flex-1">
-              <OverflowText as="p" lines={2} text={r.label} className="text-base text-gray-800 dark:text-white/90" />
+              <p className="break-words text-base text-gray-800 dark:text-white/90">{r.label}</p>
               <OverflowText as="p" text={r.note} className="text-xs text-gray-500 dark:text-gray-400" />
             </div>
             <span className="w-36 shrink-0 text-right tabular-nums">

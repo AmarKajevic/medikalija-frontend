@@ -8,7 +8,6 @@ import EmptyState from "@shared/ui/feedback/EmptyState";
 import { notify } from "@shared/lib/notify";
 import EditItemDialog from "./EditItemDialog";
 import { withoutExtraTag } from "@features/physio/name";
-import OverflowText from "@shared/ui/tooltip/OverflowTooltip";
 import { formatRSD } from "@shared/lib/format";
 
 const deleteHint = (item: SpecificationItem) => {
@@ -123,12 +122,12 @@ export default function SpecificationItems({ specification: spec, patientId, rea
                   >
                     <div className="min-w-0 flex-1">
                       {/* Dugi nazivi (isti početak, razlika na kraju): do 2 reda, pun naziv u oblačiću */}
-                      <OverflowText as="p" lines={2} text={withoutExtraTag(item.name)} className="text-base text-gray-800 dark:text-white/90" />
+                      <p className="break-words text-base text-gray-800 dark:text-white/90">{withoutExtraTag(item.name)}</p>
                       {item.category === "combination" && item.analyses?.length ? (
-                        <OverflowText as="p" text={item.analyses.map((a) => a.name).join(", ")} className="text-xs text-gray-500 dark:text-gray-400" />
+                        <p className="break-words text-xs text-gray-500 dark:text-gray-400">{item.analyses.map((a) => a.name).join(", ")}</p>
                       ) : null}
                       {item.category === "bundle" && item.analyses?.length ? (
-                        <OverflowText as="p" lines={2} text={item.analyses.map((a) => a.name).join(" + ")} className="text-sm text-gray-500 dark:text-gray-400" />
+                        <p className="break-words text-sm text-gray-500 dark:text-gray-400">{item.analyses.map((a) => a.name).join(" + ")}</p>
                       ) : null}
                     </div>
                     {readOnly || item.category === "bundle" ? (

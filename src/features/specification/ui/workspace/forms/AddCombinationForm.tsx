@@ -63,7 +63,7 @@ export default function AddCombinationForm({ patientId, specificationId }: { pat
               <div className="flex items-start gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-gray-800 dark:text-white/90">{c.name}</p>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 break-words text-xs text-gray-500 dark:text-gray-400">
                     {(c.analyses ?? []).map((a) => a.name).join(", ")}
                   </p>
                   <p className="mt-1 text-xs font-medium text-gray-700 dark:text-gray-300">{formatRSD(c.price)}</p>

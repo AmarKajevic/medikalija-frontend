@@ -326,7 +326,7 @@ export default function CareLogPage() {
                     >
                       <Avatar name={n.name.split(" ")[0]} lastName={n.name.split(" ").slice(1).join(" ")} size="sm" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-white">{n.name}</span>
+                        <span className="block break-words text-sm font-medium text-gray-900 dark:text-white">{n.name}</span>
                         <span className="block text-xs text-gray-500 dark:text-gray-400">
                           nega {n.care} · lekovi i materijal {n.meds}
                           {n.pending > 0 && <span className="text-warning-600 dark:text-warning-400"> · čeka {n.pending}</span>}

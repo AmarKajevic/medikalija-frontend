@@ -281,7 +281,7 @@ function OptionsCard({ kind }: { kind: SupplyKind }) {
                 </li>
               ) : (
                 <li key={o._id} className="flex items-center gap-2 py-2">
-                  <span className={`min-w-0 flex-1 truncate text-sm ${o.active ? "text-gray-900 dark:text-white" : "text-gray-400 line-through"}`}>{o.name}</span>
+                  <span className={`min-w-0 flex-1 break-words text-sm ${o.active ? "text-gray-900 dark:text-white" : "text-gray-400 line-through"}`}>{o.name}</span>
                   {!recordOnly && <span className="text-sm tabular-nums text-gray-600 dark:text-gray-400">{formatRSD(o.priceRSD)}</span>}
                   <button type="button" aria-label={`Izmeni: ${o.name}`} onClick={() => setEditing({ id: o._id, name: o.name, price: String(o.priceRSD).replace(".", ",") })} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
                     <LuPencil className="h-4 w-4" />

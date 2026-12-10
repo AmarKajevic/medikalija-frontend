@@ -7,6 +7,7 @@ import { matchesSearch, searchRank } from "@shared/lib/search";
 import { transliterate } from "@shared/lib/script";
 import { useScript } from "@shared/lib/scriptContext";
 import { useOverflowTooltip } from "@shared/ui/tooltip/useOverflowTooltip";
+import { useTextOverflows } from "@shared/ui/form/useTextOverflows";
 
 export type StockOption = {
   value: string;
@@ -82,6 +83,8 @@ export default function StockCombobox({
   const selectedLabel = selected ? transliterate(selected.label, script) : undefined;
   // Izabran dug naziv ne staje u polje: pun naziv u oblačiću (dok se ne kuca)
   const nameTip = useOverflowTooltip<HTMLInputElement>(open ? undefined : selectedLabel);
+  // ... i ceo ispod polja, da se vidi bez prelaska mišem
+  const fullName = useTextOverflows(nameTip.ref, open ? undefined : selectedLabel);
 
   const filtered = useMemo(() => {
     const q = query.trim();
@@ -155,6 +158,7 @@ export default function StockCombobox({
         <LuChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         {nameTip.tooltip}
       </div>
+      {fullName && <p className="mt-1 break-words text-sm leading-snug text-gray-700 dark:text-gray-300">{selectedLabel}</p>}
 
       {open && place && createPortal(
         <ul

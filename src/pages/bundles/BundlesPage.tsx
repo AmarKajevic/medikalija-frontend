@@ -161,7 +161,7 @@ function BundleCard({ bundle: b, choices, onEdit, onDelete }: { bundle: Bundle; 
             <li key={i} className="flex items-center gap-3 py-2.5">
               <BundleKindIcon kind={it.kind} size="sm" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-200" title={it.name}>
+                <p className="break-words text-sm font-medium text-gray-800 dark:text-gray-200">
                   {it.name}
                 </p>
                 <p className="text-xs text-gray-500">{bundleKindLabel(it.kind)}</p>
