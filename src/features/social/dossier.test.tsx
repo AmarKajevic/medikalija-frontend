@@ -443,6 +443,15 @@ describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
     await user.selectOptions(screen.getByLabelText("Bračni status"), "divorced");
     expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Bračni drug — adresa")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Bračni status"), "widowed");
+    expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Bračni status"), "single");
+    expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Bračni status"), "married");
+    expect(screen.getByLabelText("Bračni drug — prezime i ime")).toBeInTheDocument();
+    // Jedno pitanje o plaćanju: "Ko plaća smeštaj"
+    expect(screen.queryByLabelText(/Ko snosi troškove/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Ko plaća smeštaj/)).toBeInTheDocument();
 
     const applicant = screen.getByLabelText("Zahtev podnosi");
     expect(within(applicant).getByRole("option", { name: "korisnik u dogovoru sa srodnikom" })).toBeInTheDocument();
@@ -450,6 +459,15 @@ describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
 
     expect(screen.getAllByText(/nije obavezno/)).toHaveLength(1);
     expect(screen.getByText("Izabrani lekar (nije obavezno)")).toBeInTheDocument();
+  });
+
+  it("socijalno-zdravstveni obrazac: ko snosi troškove je isto polje kao ko plaća smeštaj; bez bračnog druga za udovca", async () => {
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "Socijalno-zdravstveni podaci" }));
+    expect(screen.getByLabelText("6. Ko snosi troškove smeštaja:")).toHaveAttribute("role", "combobox");
+    expect(screen.getByLabelText("Adresa bračnog druga")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("8. Bračno stanje:"), "widowed");
+    expect(screen.queryByLabelText("Adresa bračnog druga")).not.toBeInTheDocument();
   });
 
   it("dodatne usluge: paket perionice iz liste i fizikalna puta nedeljno, upisuju se od datuma prijema", async () => {

@@ -244,6 +244,8 @@ export const APPLICANT_LABEL: Record<string, string> = {
   other: "drugo lice",
 };
 /** Zahtev podnosi sam korisnik (i "u dogovoru sa srodnikom"): dokumenta koriste njegove podatke */
+/** Neoženjen/neudata, razveden i udovac/udovica nemaju bračnog druga (pitanja o njemu se ne prikazuju) */
+export const hasSpouse = (maritalStatus?: string | null) => !["single", "divorced", "widowed"].includes(maritalStatus ?? "");
 export const applicantIsSelf = (kind?: string | null) => kind === "self" || kind === "self_relative";
 export const OBLIGOR_LABEL: Record<ObligorSource, string> = { "": "Isti kao podnosilac zahteva", other: "Drugo lice (upisati podatke)", none: "Nema obveznika — korisnik potpisuje sam" };
 /** Ugovor čl. 2 */

@@ -22,6 +22,7 @@ import {
   missingInfo,
   payerLabel,
   applicantIsSelf,
+  hasSpouse,
   socialStatusText,
   PLACEMENT_LABEL,
   profileToInput,
@@ -230,7 +231,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
             <Section title="Poreklo i porodično stanje" icon={<LuTreePine className="h-4 w-4" />} accent="purple" onEdit={edit("origin")}>
               <Item label="Otac">{p?.fatherName}</Item>
               <Item label="Majka">{[p?.motherName, p?.motherMaidenName ? `rođ. ${p.motherMaidenName}` : ""].filter(Boolean).join(", ")}</Item>
-              {p?.maritalStatus !== "divorced" && p?.maritalStatus !== "single" && <Item label="Bračni drug">{[p?.spouse?.name, p?.spouse?.address].filter(Boolean).join(", ")}</Item>}
+              {hasSpouse(p?.maritalStatus) && <Item label="Bračni drug">{[p?.spouse?.name, p?.spouse?.address].filter(Boolean).join(", ")}</Item>}
               <Item label="Socijalni status">{socialStatusText(p)}</Item>
               <Item label="Osnov zdravstvenog osiguranja">{p?.insuranceBasis}</Item>
               <Item label="Imovina">{p?.property}</Item>
@@ -256,7 +257,6 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
                       ? `${p.applicant.name || "podnosilac zahteva"} (podnosilac zahteva)`
                       : ""}
               </Item>
-              <Item label="Ko snosi troškove">{p?.payerNote || payerLabel(p?.payer)}</Item>
               <Item label="Bolest (izjava srodnika)">{p?.diagnosis}</Item>
               <Item label="Soba i kategorija (ugovor)">
                 {[ROOM_LABEL[p?.contract?.roomType ?? ""], (p?.contract?.categories ?? []).map((c) => USER_CATEGORIES[c - 1]).join(", ")].filter(Boolean).join(" · ")}

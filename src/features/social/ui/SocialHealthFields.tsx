@@ -3,12 +3,14 @@ import { LuPlus, LuTrash2 } from "react-icons/lu";
 import Button from "@shared/ui/button/Button";
 import { Input, Select, Textarea } from "@shared/ui/form/controls";
 import DateInput from "@shared/ui/form/DateInput";
+import PayerSelect from "./PayerSelect";
 import { todayIso } from "@shared/lib/dateText";
 import {
   jmbgCheck,
   jmbgInfo,
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
+  hasSpouse,
   SOCIAL_STATUS_LABEL,
   PatientBasics,
   SocialContact,
@@ -89,8 +91,6 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
     onProfile({ jmbg: digits, ...(info ? { sex: info.sex } : {}) });
     if (info) onBasics({ dateOfBirth: info.birthDate });
   };
-  // Razveden ili neoženjen/neudata: nema podataka o bračnom drugu
-  const hasSpouse = profile.maritalStatus !== "divorced" && profile.maritalStatus !== "single";
 
   return (
     <div className="space-y-5">
@@ -144,7 +144,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
           <Item label="8. Bračno stanje:" htmlFor={f("maritalStatus")}>
             <Select {...text("maritalStatus")}>{options(MARITAL_LABEL)}</Select>
           </Item>
-          {hasSpouse && <div className="sm:col-span-2">
+          {hasSpouse(profile.maritalStatus) && <div className="sm:col-span-2">
             <Item label="Prezime i ime bračnog druga (za žene devojačko prezime) i adresa:" htmlFor={f("sp-name")}>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Input id={f("sp-name")} value={profile.spouse.name} onChange={(e) => setSpouse({ name: e.target.value })} placeholder="Prezime i ime" />
@@ -275,8 +275,9 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
         <Item label="5. Posebne okolnosti (u vezi sa lečenjem, režimom života, navikama i dr.) koje treba imati u vidu prilikom smeštaja:" htmlFor={f("sh-circumstances")}>
           <Textarea {...h("circumstances")} rows={2} />
         </Item>
-        <Item label="6. Ko snosi troškove smeštaja:" htmlFor={f("payerNote")}>
-          <Input {...text("payerNote")} placeholder="npr. svojom penzijom i sin" />
+        {/* Isto pitanje kao "Ko plaća smeštaj" — jedno polje za sve obrasce */}
+        <Item label="6. Ko snosi troškove smeštaja:" htmlFor={f("payer")}>
+          <PayerSelect id={f("payer")} value={profile.payer} onChange={(payer) => onProfile({ payer })} />
         </Item>
       </Part>
 

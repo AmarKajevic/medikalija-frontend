@@ -1,5 +1,3 @@
-import SearchSelect, { type SearchOption } from "@shared/ui/combobox/SearchSelect";
-import { notify } from "@shared/lib/notify";
 import { ReactNode, useId } from "react";
 import { LuPlus, LuTrash2, LuWandSparkles } from "react-icons/lu";
 import Button from "@shared/ui/button/Button";
@@ -22,11 +20,9 @@ import {
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
   PatientBasics,
-  payerLabel,
-  useAddPayerOption,
-  usePayerOptions,
   SOCIAL_STATUS_LABEL,
   applicantIsSelf,
+  hasSpouse,
   PLACEMENT_LABEL,
   SEX_LABEL,
   SocialContact,
@@ -34,6 +30,7 @@ import {
   StaffRef,
 } from "@features/social/dossier";
 import SocialHealthFields from "./SocialHealthFields";
+import PayerSelect from "./PayerSelect";
 
 /** Kartice unosa: osnovni, detaljni i socijalno-zdravstveni podaci (obrazac 4) */
 export type FormMode = "basic" | "detailed" | "social";
@@ -102,8 +99,6 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
     onProfile({ jmbg: digits, ...(info ? { sex: info.sex } : {}) });
     if (info) onBasics({ dateOfBirth: info.birthDate });
   };
-  // Razveden ili neoženjen/neudata: nema podataka o bračnom drugu
-  const hasSpouse = profile.maritalStatus !== "divorced" && profile.maritalStatus !== "single";
   const needsGuardian = profile.legalCapacity === "partial" || profile.legalCapacity === "none";
   const setApplicant = (patch: Partial<Applicant>) => onProfile({ applicant: { ...profile.applicant, ...patch } });
   const setObligor = (patch: Partial<Obligor>) => onProfile({ obligor: { ...profile.obligor, ...patch } });
@@ -300,7 +295,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               <Field label="Devojačko prezime majke" htmlFor={f("motherMaidenName")}>
                 <Input {...text("motherMaidenName")} />
               </Field>
-              {hasSpouse && (
+              {hasSpouse(profile.maritalStatus) && (
                 <>
                   <Field label="Bračni drug — prezime i ime" htmlFor={f("sp-name")}>
                     <Input id={f("sp-name")} value={profile.spouse.name} onChange={(e) => onProfile({ spouse: { ...profile.spouse, name: e.target.value } })} />
@@ -370,9 +365,6 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Ko snosi troškove (kako piše u zahtevu)" htmlFor={f("payerNote")}>
-                <Input {...text("payerNote")} placeholder="npr. svojom penzijom i sin" />
-              </Field>
               <Field label="Bolest (za izjavu srodnika)" htmlFor={f("diagnosis")}>
                 <Input {...text("diagnosis")} placeholder="Boluje od …" />
               </Field>
@@ -576,30 +568,5 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
         </>
       )}
     </div>
-  );
-}
-
-/** "Ko plaća smeštaj": kombinacije iz liste; nova opcija se ukuca i odmah čuva u listu doma */
-function PayerSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  const { data: list = [], isLoading } = usePayerOptions();
-  const add = useAddPayerOption();
-  const current = payerLabel(value);
-  const options: SearchOption[] = [...list, ...(current && !list.includes(current) ? [current] : [])].map((o) => ({ value: o, label: o }));
-  return (
-    <SearchSelect
-      id={id}
-      value={current}
-      options={options}
-      loading={isLoading}
-      emptyLabel="Nije uneto — kucajte ili izaberite"
-      placeholder="npr. svojom penzijom + porodica"
-      allowCustom="nova opcija — čuva se u listu"
-      onChange={(v) => {
-        onChange(v);
-        if (v && !list.some((o) => o.toLocaleLowerCase("sr") === v.toLocaleLowerCase("sr"))) {
-          add.mutate(v, { onError: (err) => notify.error(err, "Opcija nije sačuvana u listu.") });
-        }
-      }}
-    />
   );
 }
