@@ -1,6 +1,6 @@
 // Obrasci doma u postupku smeštaja (Word šabloni u /public/social-forms, napravljeni od originala doma).
 // Jedan registar: redosled, grupa, pismo obrasca, odakle dolazi sadržaj, koji podaci su potrebni i kada obrazac važi.
-import type { ApplicantKind, DocType } from "@features/social/dossier";
+import { applicantIsSelf, type ApplicantKind, type DocType } from "@features/social/dossier";
 
 export type FormGroup = "admission" | "professional" | "end";
 
@@ -236,7 +236,7 @@ export const formForDoc = (type: DocType) => SOCIAL_FORMS.find((f) => f.docType 
 
 /** Obrasci koji važe za korisnika: varijanta po podnosiocu (dok nije poznat — obe) */
 export function formsFor(applicant: ApplicantKind) {
-  const who = applicant === "self" ? "self" : applicant ? "relative" : null;
+  const who = applicantIsSelf(applicant) ? "self" : applicant ? "relative" : null;
   return SOCIAL_FORMS.filter((f) => !f.variant || !who || f.variant === who);
 }
 

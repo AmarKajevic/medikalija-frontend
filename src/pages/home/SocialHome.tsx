@@ -36,13 +36,13 @@ import { describeWhen, useCalendarEvents } from "@features/calendar/model";
 import { eventColorClass } from "@features/calendar/colors";
 import { newestFirst, usePatients } from "@features/patients/hooks/usePatients";
 import { useFollowUpDone, useSocialNotes } from "@features/social/model";
-import { DEADLINE_LABEL, useSocialDeadlines } from "@features/social/dossier";
+import { DEADLINE_LABEL, useSocialDeadlines, type SocialDeadline } from "@features/social/dossier";
 import { buildSocialTasks, daysFrom, filterTasks, SocialTask, TaskFilter } from "@features/social/lib/tasks";
 import SocialNotesList from "@features/social/ui/SocialNotesList";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
 
-type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null; createdAt?: string };
+type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null; createdAt?: string; dossierNumber?: string };
 
 /** Profil korisnika na socijalnoj sekciji (dosije, karton ili beleške) */
 const socialLink = (id: string, section: "documents" | "profile" | "notes" = "profile") => `${paths.patient(id)}?tab=social&social=${section}`;
@@ -52,6 +52,10 @@ const dossierLink = (id: string, part: "prijem" | "procena") => `${socialLink(id
 type ListFilter = "active" | "new" | "discharged";
 
 const dueLabel = (days: number) => (days < 0 ? `kasni ${-days} ${-days === 1 ? "dan" : "dana"}` : days === 0 ? "danas" : days === 1 ? "sutra" : `za ${days} dana`);
+const daysText = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "dan" : "dana"}`;
+/** Oznaka sledećeg koraka u listi korisnika: "Kasni 542 dana: procena", "Procena za 5 dana" */
+const stepLabel = (what: string, days: number) =>
+  days < 0 ? `Kasni ${daysText(-days)}: ${what.toLowerCase()}` : days === 0 ? `${what}: danas` : days === 1 ? `${what}: sutra` : `${what} za ${daysText(days)}`;
 const dueTone = (days: number) => (days < 0 ? "error" : days <= 2 ? "warning" : "light") as "error" | "warning" | "light";
 
 // Početna za socijalnog radnika: lista korisnika (glavni deo — dosije i karton jednim klikom),
@@ -82,7 +86,12 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   const newcomers = active
     .filter((p) => daysFrom(p.admissionDate) >= -30 && daysFrom(p.admissionDate) <= 0)
     .sort((a, b) => b.admissionDate.localeCompare(a.admissionDate));
-  const nextStep = new Map((deadlines.data ?? []).map((d) => [d.patient._id, d]));
+  // Rokovi po korisniku (stručni korak i list praćenja), najhitniji prvi
+  const stepsBy = useMemo(() => {
+    const m = new Map<string, SocialDeadline[]>();
+    for (const d of deadlines.data ?? []) m.set(d.patient._id, [...(m.get(d.patient._id) ?? []), d]);
+    return m;
+  }, [deadlines.data]);
 
   const tasks = useMemo(() => buildSocialTasks(deadlines.data ?? [], followups.data ?? [], DEADLINE_LABEL), [deadlines.data, followups.data]);
   const overdue = tasks.filter((t) => t.days < 0).length;
@@ -98,7 +107,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
     const base = listFilter === "discharged" ? discharged : listFilter === "new" ? newcomers : active;
     const q = query.trim();
     const filtered = base
-      .filter((p) => !q || matchesSearch(`${p.name} ${p.lastName}`, q));
+      .filter((p) => !q || matchesSearch(`${p.dossierNumber ?? ""} ${p.name} ${p.lastName}`, q));
     // Poslednji dodati korisnici prvi
     return newestFirst(filtered);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
@@ -139,7 +148,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
             <CardHeader icon={<LuUsers />} title="Korisnici" description="Kliknite na korisnika da otvorite dosije" />
             <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-5 py-3 dark:border-gray-800 sm:px-6">
               <div className="min-w-0 flex-1 basis-56">
-                <Input leading={<LuSearch className="h-4 w-4" />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pretraži po imenu ili prezimenu..." aria-label="Pretraži korisnike" />
+                <Input leading={<LuSearch className="h-4 w-4" />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pretraži po broju dosijea, imenu ili prezimenu..." aria-label="Pretraži korisnike" />
               </div>
               <Tabs
                 variant="pills"
@@ -163,10 +172,16 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
             ) : (
               <ul className="max-h-[640px] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800" aria-label="Korisnici">
                 {residents.map((p) => {
-                  const step = nextStep.get(p._id);
+                  const steps = stepsBy.get(p._id) ?? [];
+                  const step = steps.find((d) => d.kind !== "tracking");
                   return (
                     <li key={p._id} className="group flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-gray-50 dark:hover:bg-white/[0.02] sm:px-6">
                       <Link to={dossierLink(p._id, step ? "procena" : "prijem")} className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+                        {/* Broj dosijea: prva kolona */}
+                        <span className="w-24 shrink-0" title="Broj dosijea">
+                          <span className="block text-[11px] uppercase tracking-wide text-gray-400">Dosije</span>
+                          <span className={`block truncate text-sm font-semibold tabular-nums ${p.dossierNumber ? "text-gray-900 dark:text-white" : "text-gray-400"}`}>{p.dossierNumber || "—"}</span>
+                        </span>
                         <Avatar name={p.name} lastName={p.lastName} size="sm" />
                         <span className="min-w-0">
                           <span className="flex items-center gap-2">
@@ -181,14 +196,17 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                           </span>
                           <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
                             {p.dischargeDate ? `otpušten ${formatDay(p.dischargeDate)}` : `prijem ${formatDay(p.admissionDate)}`}
-                            {step && ` · sledeće: ${DEADLINE_LABEL[step.kind].toLowerCase()} do ${formatDay(step.due)}`}
                           </span>
                         </span>
                       </Link>
-                      {step && (
-                        <Badge size="sm" color={dueTone(daysFrom(step.due))}>
-                          {dueLabel(daysFrom(step.due))}
-                        </Badge>
+                      {steps.length > 0 && (
+                        <span className="flex flex-col items-end gap-1">
+                          {steps.map((d) => (
+                            <Badge key={d.kind} size="sm" color={dueTone(daysFrom(d.due))}>
+                              {stepLabel(DEADLINE_LABEL[d.kind], daysFrom(d.due))}
+                            </Badge>
+                          ))}
+                        </span>
                       )}
                       <span className="flex gap-1.5">
                         <Link
@@ -263,7 +281,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                       >
                         {t.kind === "deadline" ? <LuFileText className="h-4 w-4" /> : <LuBellRing className="h-4 w-4" />}
                       </span>
-                      <Link to={t.kind === "deadline" ? dossierLink(t.patient._id, "procena") : socialLink(t.patient._id, "notes")} className="min-w-0 flex-1">
+                      <Link to={t.kind === "deadline" && t.step !== "tracking" ? dossierLink(t.patient._id, "procena") : socialLink(t.patient._id, "notes")} className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-gray-900 group-hover:text-brand-700 dark:text-white/90 dark:group-hover:text-brand-300">
                           {t.title} · {t.patient.lastName} {t.patient.name}
                         </p>

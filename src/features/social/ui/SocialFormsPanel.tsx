@@ -67,7 +67,8 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
   const forms = formsFor(applicant).filter((f) => !groups || groups.includes(f.group));
   const shownGroups = (Object.keys(FORM_GROUPS) as FormGroup[]).filter((g) => !groups || groups.includes(g));
   const withAdmission = !groups || groups.includes("admission");
-  const next = deadlines.find((d) => d.patient._id === patientId);
+  // Sledeći stručni korak (list praćenja je poseban, mesečni rok)
+  const next = deadlines.find((d) => d.patient._id === patientId && d.kind !== "tracking");
   // Posle ponovnog prijema važe samo dokumenti tekućeg boravka (raniji ostaju u istoriji)
   const stayFrom = currentStayFrom(profile.data?.patient);
   // Poslednji dokument svake vrste (zaključen ima prednost), kao i za popunu obrasca

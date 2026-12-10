@@ -126,7 +126,7 @@ export default function SocialNoteDialog({ open, onClose, note, patientId }: Pro
           <Field label="Datum" htmlFor={ids.date}>
             <DateInput id={ids.date} value={form.date} max={todayIso()} onChange={(v) => set({ date: v })} fromYear={2020} />
           </Field>
-          <Field label="Naslov (nije obavezno)" htmlFor={ids.title}>
+          <Field label="Naslov" htmlFor={ids.title}>
             <Input id={ids.title} value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder="npr. Dogovor o poseti za praznike" maxLength={160} />
           </Field>
         </div>
@@ -134,10 +134,10 @@ export default function SocialNoteDialog({ open, onClose, note, patientId }: Pro
           <Textarea id={ids.text} rows={6} value={form.text} onChange={(e) => set({ text: e.target.value })} autoFocus />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Kontakt (nije obavezno)" htmlFor={ids.contact} hint="S kim je razgovarano, telefon.">
+          <Field label="Kontakt" htmlFor={ids.contact} hint="S kim je razgovarano, telefon.">
             <Input id={ids.contact} value={form.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="npr. sin Marko, 064 123 4567" maxLength={200} />
           </Field>
-          <Field label="Podsetnik (nije obavezno)" htmlFor={ids.follow} hint="Do kada nešto treba uraditi — pojavljuje se na početnoj.">
+          <Field label="Podsetnik" htmlFor={ids.follow} hint="Do kada nešto treba uraditi — pojavljuje se na početnoj.">
             <DateInput id={ids.follow} value={form.followUp} min={todayIso()} onChange={(v) => set({ followUp: v })} />
           </Field>
         </div>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { renderWithProviders } from "../../test/render";
 import type { User } from "@shared/types/index";
 
@@ -26,7 +26,7 @@ vi.mock("@features/patients/ui/PurgePatientDialog", () => ({ default: ({ patient
 import PatientsPage from "./PatientsPage";
 
 // Ime pacijenta (prvi <p> u ćeliji; drugi red "Prijem …" je samo za mobilni prikaz)
-const names = () => screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0]!.querySelector("p")?.textContent);
+const names = () => screen.getAllByRole("row").slice(1).map((r) => r.querySelector("td p")?.textContent);
 
 beforeEach(() => {
   auth.user = { _id: "u", name: "Ana", lastName: "A", email: "", role: "admin" };

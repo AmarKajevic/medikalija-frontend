@@ -21,7 +21,8 @@ import {
   MARITAL_LABEL,
   missingInfo,
   payerLabel,
-  PENSION_LABEL,
+  applicantIsSelf,
+  socialStatusText,
   PLACEMENT_LABEL,
   profileToInput,
   SEX_LABEL,
@@ -216,6 +217,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Datum i mesto rođenja">{[formatDay(patient.dateOfBirth), p?.birthPlace].filter(Boolean).join(", ")}</Item>
               <Item label="Ime roditelja">{p?.parentName}</Item>
               <Item label="Pol">{SEX_LABEL[p?.sex ?? ""]}</Item>
+              {p?.sex === "Ž" && <Item label="Devojačko prezime">{p?.maidenName}</Item>}
               <Item label="Bračni status">{MARITAL_LABEL[p?.maritalStatus ?? ""]}</Item>
               <Item label="Adresa prebivališta">{[patient.address, p?.municipality].filter(Boolean).join(", ")}</Item>
               <Item label="Državljanstvo">{p?.citizenship}</Item>
@@ -228,9 +230,8 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
             <Section title="Poreklo i porodično stanje" icon={<LuTreePine className="h-4 w-4" />} accent="purple" onEdit={edit("origin")}>
               <Item label="Otac">{p?.fatherName}</Item>
               <Item label="Majka">{[p?.motherName, p?.motherMaidenName ? `rođ. ${p.motherMaidenName}` : ""].filter(Boolean).join(", ")}</Item>
-              <Item label="Prezime pre braka">{p?.maidenName}</Item>
-              <Item label="Bračni drug">{[p?.spouse?.name, p?.spouse?.address].filter(Boolean).join(", ")}</Item>
-              <Item label="Socijalni status">{p?.socialStatus}</Item>
+              {p?.maritalStatus !== "divorced" && p?.maritalStatus !== "single" && <Item label="Bračni drug">{[p?.spouse?.name, p?.spouse?.address].filter(Boolean).join(", ")}</Item>}
+              <Item label="Socijalni status">{socialStatusText(p)}</Item>
               <Item label="Osnov zdravstvenog osiguranja">{p?.insuranceBasis}</Item>
               <Item label="Imovina">{p?.property}</Item>
               <Item label="Telefon / e-pošta">{[p?.phone, p?.email].filter(Boolean).join(" · ")}</Item>
@@ -239,8 +240,8 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
             <Section title="Prijem" icon={<LuFilePen className="h-4 w-4" />} accent="orange" onEdit={edit("admission")}>
               <Item label="Datum zahteva">{formatDay(p?.requestDate)}</Item>
               <Item label="Podnosilac zahteva">
-                {p?.applicant?.kind === "self"
-                  ? `${patient.name} ${patient.lastName} (sam korisnik)`
+                {applicantIsSelf(p?.applicant?.kind)
+                  ? `${patient.name} ${patient.lastName} (${APPLICANT_LABEL[p!.applicant!.kind]})${p?.applicant?.kind === "self_relative" && p.applicant.name ? `, srodnik: ${[p.applicant.name, p.applicant.relation].filter(Boolean).join(", ")}` : ""}`
                   : [p?.applicant?.name, p?.applicant?.relation || APPLICANT_LABEL[p?.applicant?.kind ?? ""]].filter(Boolean).join(", ")}
               </Item>
               {p?.applicant?.kind && p.applicant.kind !== "self" && (
@@ -276,7 +277,6 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
                   <Item label="Rešenje CSR-a">{[p.csrDecisionNumber, formatDay(p.csrDecisionDate)].filter(Boolean).join(" od ")}</Item>
                 </>
               )}
-              <Item label="Penzija">{PENSION_LABEL[p?.pensionType ?? ""]}</Item>
               <Item label="Redovna lična primanja">{p?.incomeAmount}</Item>
               <Item label="Plaća smeštaj">{payerLabel(p?.payer)}</Item>
               <Item label="Stepen podrške">{level ? <span title={level.hint}>{level.label}</span> : "nije procenjen"}</Item>

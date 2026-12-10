@@ -61,8 +61,8 @@ describe("Usluge perionice veša", () => {
     expect(await screen.findByRole("heading", { name: "Usluge perionice veša" })).toBeInTheDocument();
     await user.click(screen.getByLabelText("Korisnik"));
     await user.click(await screen.findByRole("option", { name: /Jovanović Milica/ }));
-    await waitFor(() => expect(screen.getByLabelText("Opcija")).toBeEnabled());
-    await user.selectOptions(screen.getByLabelText("Opcija"), "o1");
+    await waitFor(() => expect(screen.getByLabelText("Paket")).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText("Paket"), "o1");
     await user.click(screen.getByText("Od doma"));
     await user.clear(screen.getByLabelText("Količina"));
     await user.type(screen.getByLabelText("Količina"), "2");
@@ -78,7 +78,7 @@ describe("Usluge perionice veša", () => {
     const { user } = renderWithProviders(<SuppliesPage kind="laundry" />);
     await user.click(await screen.findByText("Od porodice, srodnika, staratelja ili drugo"));
     expect(screen.queryByText("Od srodnika")).toBeNull();
-    expect(screen.getByLabelText("Ko tačno (nije obavezno)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ko tačno")).toBeInTheDocument();
 
     api.post.mockResolvedValueOnce({ data: { option: { ...option, _id: "o2", name: "Hemijsko čišćenje" } } });
     await user.type(screen.getByLabelText("Nova opcija"), "Hemijsko čišćenje");
@@ -158,5 +158,29 @@ describe("dodatne fizikalne terapije i mesečne usluge", () => {
     await user.click(within(dialog).getByRole("button", { name: "Obustavi" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries/r1/stop", { endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
     expect(notify.success).toHaveBeenCalledWith("Usluga je obustavljena.");
+  });
+});
+
+describe("dodavanje usluge postojećem korisniku (karton)", () => {
+  it("perionica: paket i datum početka korišćenja; fizikalna: puta nedeljno", async () => {
+    const { user } = renderWithProviders(<PatientFacts patientId="p1" patientName="Milica Jovanović" />);
+    await screen.findByText("Polupokretan, hoda uz hodalicu");
+    const [laundryAdd] = screen.getAllByRole("button", { name: "Dodaj" });
+    await user.click(laundryAdd!);
+    let dialog = await screen.findByRole("dialog", { name: "Usluge perionice veša: Milica Jovanović" });
+    await waitFor(() => expect(within(dialog).getByLabelText("Paket")).toBeEnabled());
+    await user.selectOptions(within(dialog).getByLabelText("Paket"), "o1");
+    await user.click(within(dialog).getByText("Od doma"));
+    expect(within(dialog).getByLabelText("Datum početka korišćenja")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "laundry", patientId: "p1", optionId: "o1", provider: "home", recurring: true, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }))
+    );
+
+    await user.click(screen.getAllByRole("button", { name: "Dodaj" })[2]!);
+    dialog = await screen.findByRole("dialog", { name: "Dodatne fizikalne terapije: Milica Jovanović" });
+    await user.type(within(dialog).getByLabelText("Koliko puta nedeljno"), "3");
+    await user.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", optionId: "", timesPerWeek: 3 })));
   });
 });

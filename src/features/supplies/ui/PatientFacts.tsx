@@ -1,28 +1,30 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
 import { LuAccessibility, LuActivity, LuHandshake, LuShirt, LuSparkles } from "react-icons/lu";
-import { isManager, paths } from "@app/paths";
+import { isManager } from "@app/paths";
 import { useAuth } from "@app/providers/AuthContext";
 import { formatDay } from "@shared/lib/calendarDay";
 import { formatEUR } from "@shared/lib/format";
 import { formatRSD } from "@shared/lib/format";
-import { STATUS_LABEL, isRunning, providerLabel, recurringText, usePatientFacts, type FactEntry } from "@features/supplies/model";
+import { STATUS_LABEL, isRunning, providerLabel, recurringText, usePatientFacts, type FactEntry, type SupplyKind } from "@features/supplies/model";
+import AddServiceDialog, { type AddServiceTarget } from "@features/supplies/ui/AddServiceDialog";
 import StopSupplyDialog, { type StopTarget } from "@features/supplies/ui/StopSupplyDialog";
 
 // "Osnovno" na kartonu korisnika: pokretljivost i samostalnost (socijalni karton), cena smeštaja
 // iz ugovora (uprava i socijalni radnik), usluge perionice, higijenski paketi i dodatne fizikalne
 // terapije. Mesečne usluge koje traju uprava ovde i obustavlja.
-export default function PatientFacts({ patientId }: { patientId: string }) {
+export default function PatientFacts({ patientId, patientName = "" }: { patientId: string; patientName?: string }) {
   const { data } = usePatientFacts(patientId);
   const { user } = useAuth();
   const [stopping, setStopping] = useState<StopTarget | null>(null);
+  const [adding, setAdding] = useState<AddServiceTarget | null>(null);
   if (!data) return null;
   const onStop = isManager(user?.role) ? (e: FactEntry) => setStopping({ _id: e._id, patientId, name: e.name, date: e.date }) : undefined;
-  const add = (to: string) =>
+  // Dodaj: paket i datum početka (odnosno puta nedeljno) za ovog korisnika, bez odlaska na drugu stranicu
+  const add = (kind: SupplyKind) =>
     data.canManage ? (
-      <Link to={to} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+      <button type="button" onClick={() => setAdding({ kind, patientId, patientName })} className="rounded-md px-2 py-0.5 text-xs font-semibold normal-case tracking-normal text-brand-700 ring-1 ring-inset ring-brand-300 hover:bg-brand-50 dark:text-brand-300 dark:ring-brand-500/40 dark:hover:bg-brand-500/10">
         Dodaj
-      </Link>
+      </button>
     ) : undefined;
   const { care, contract } = data;
   const careText = [care.mobility, care.selfCare && `Samostalnost: ${care.selfCare}`, care.communication && `Komunikacija: ${care.communication}`].filter(Boolean);
@@ -52,16 +54,17 @@ export default function PatientFacts({ patientId }: { patientId: string }) {
           )}
         </Fact>
       )}
-      <Fact icon={<LuShirt />} title="Usluge perionice veša" action={add(paths.laundry)}>
+      <Fact icon={<LuShirt />} title="Usluge perionice veša" action={add("laundry")}>
         <Recent list={data.laundry} onStop={onStop} />
       </Fact>
-      <Fact icon={<LuSparkles />} title="Higijenski paket" action={add(paths.hygiene)}>
+      <Fact icon={<LuSparkles />} title="Higijenski paket" action={add("hygiene")}>
         <Recent list={data.hygiene} onStop={onStop} />
       </Fact>
-      <Fact icon={<LuActivity />} title="Dodatne fizikalne terapije" action={add(paths.physioExtras)} className={contract ? "sm:col-span-2" : ""}>
+      <Fact icon={<LuActivity />} title="Dodatne fizikalne terapije" action={add("physio")} className={contract ? "sm:col-span-2" : ""}>
         <Recent list={data.physio ?? []} onStop={onStop} />
       </Fact>
       <StopSupplyDialog target={stopping} onClose={() => setStopping(null)} />
+      <AddServiceDialog target={adding} onClose={() => setAdding(null)} />
     </section>
   );
 }

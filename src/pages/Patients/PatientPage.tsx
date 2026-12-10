@@ -177,7 +177,7 @@ export default function PatientPage() {
         actions={headerActions}
       />
       {/* Osnovno: pokretljivost, cena iz ugovora, perionica veša, higijenski paket */}
-      <PatientFacts patientId={patient._id} />
+      <PatientFacts patientId={patient._id} patientName={`${patient.name} ${patient.lastName}`} />
 
       {tabs.length > 1 && (
         <Tabs value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} items={tabs.map((t) => ({ value: t, label: TAB_LABELS[t] }))} />

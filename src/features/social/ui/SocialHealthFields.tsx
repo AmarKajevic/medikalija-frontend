@@ -9,6 +9,7 @@ import {
   jmbgInfo,
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
+  SOCIAL_STATUS_LABEL,
   PatientBasics,
   SocialContact,
   SocialHealth,
@@ -84,10 +85,12 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
   const jmbg = jmbgCheck(profile.jmbg, basics.dateOfBirth);
   const onJmbg = (value: string) => {
     const digits = value.replace(/[^\d]/g, "").slice(0, 13);
-    const info = jmbgInfo(digits);
-    onProfile({ jmbg: digits, ...(info && !profile.sex ? { sex: info.sex } : {}) });
-    if (info && !basics.dateOfBirth) onBasics({ dateOfBirth: info.birthDate });
+    const info = digits !== profile.jmbg ? jmbgInfo(digits) : null;
+    onProfile({ jmbg: digits, ...(info ? { sex: info.sex } : {}) });
+    if (info) onBasics({ dateOfBirth: info.birthDate });
   };
+  // Razveden ili neoženjen/neudata: nema podataka o bračnom drugu
+  const hasSpouse = profile.maritalStatus !== "divorced" && profile.maritalStatus !== "single";
 
   return (
     <div className="space-y-5">
@@ -141,7 +144,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
           <Item label="8. Bračno stanje:" htmlFor={f("maritalStatus")}>
             <Select {...text("maritalStatus")}>{options(MARITAL_LABEL)}</Select>
           </Item>
-          <div className="sm:col-span-2">
+          {hasSpouse && <div className="sm:col-span-2">
             <Item label="Prezime i ime bračnog druga (za žene devojačko prezime) i adresa:" htmlFor={f("sp-name")}>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Input id={f("sp-name")} value={profile.spouse.name} onChange={(e) => setSpouse({ name: e.target.value })} placeholder="Prezime i ime" />
@@ -149,7 +152,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
                 <Input value={profile.spouse.address} onChange={(e) => setSpouse({ address: e.target.value })} placeholder="Adresa" aria-label="Adresa bračnog druga" />
               </div>
             </Item>
-          </div>
+          </div>}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Item label="9. Školska sprema:" htmlFor={f("education")}>
@@ -160,8 +163,8 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
           </Item>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Item label="10. Socijalni status:" htmlFor={f("socialStatus")}>
-            <Input {...text("socialStatus")} placeholder="npr. penzioner" />
+          <Item label="10. Socijalni status:" htmlFor={f("pensionType")}>
+            <Select {...text("pensionType")}>{options(SOCIAL_STATUS_LABEL)}</Select>
           </Item>
           <Item label="Redovna lična primanja:" htmlFor={f("incomeAmount")}>
             <Input {...text("incomeAmount")} inputMode="decimal" maxLength={60} placeholder="iznos, npr. 38.500 dinara" />

@@ -115,7 +115,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!f.patientId) return notify.error("Izaberite korisnika.");
-    if (!f.optionId) return notify.error("Izaberite opciju.");
+    if (!f.optionId) return notify.error(meta.recordOnly ? "Izaberite opciju." : "Izaberite paket.");
     if (!f.provider) return notify.error("Izaberite od koga je.");
     if (!(amount > 0)) return notify.error("Količina mora biti veća od nule.");
     create.mutate(
@@ -148,7 +148,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
           <Field label="Korisnik" htmlFor={`${id}-p`}>
             <SearchSelect id={`${id}-p`} value={f.patientId} onChange={(v) => set({ patientId: v })} options={patientOptions} placeholder="Kucajte ime ili prezime..." />
           </Field>
-          <Field label="Opcija" htmlFor={`${id}-o`} hint={options.length === 0 ? "Prvo dodajte opciju u „Opcije i cene” iznad." : undefined}>
+          <Field label={meta.recordOnly ? "Opcija" : "Paket"} htmlFor={`${id}-o`} hint={options.length === 0 ? "Prvo dodajte opciju u „Opcije i cene” iznad." : undefined}>
             <Select id={`${id}-o`} value={f.optionId} onChange={(e) => set({ optionId: e.target.value })} disabled={options.length === 0}>
               <option value="">Izaberite...</option>
               {options.map((o) => (
@@ -186,7 +186,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
             />
           )}
           {f.provider && f.provider !== "home" && (
-            <Field label="Ko tačno (nije obavezno)" htmlFor={`${id}-pn`}>
+            <Field label="Ko tačno" htmlFor={`${id}-pn`}>
               <Input id={`${id}-pn`} value={f.providerName} maxLength={120} onChange={(e) => set({ providerName: e.target.value })} placeholder="npr. ćerka Jovana, staratelj" />
             </Field>
           )}
@@ -195,11 +195,11 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
             <Field label="Količina" htmlFor={`${id}-a`}>
               <Input id={`${id}-a`} inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} />
             </Field>
-            <Field label={f.provider === "home" && f.recurring && !meta.recordOnly ? "Od datuma" : "Datum"} htmlFor={`${id}-d`}>
+            <Field label={meta.recordOnly ? "Od datuma" : f.provider === "home" && f.recurring ? "Datum početka korišćenja" : "Datum"} htmlFor={`${id}-d`}>
               <DateInput id={`${id}-d`} value={f.date} onChange={(v) => set({ date: v })} />
             </Field>
           </div>
-          <Field label="Napomena (nije obavezno)" htmlFor={`${id}-n`}>
+          <Field label="Napomena" htmlFor={`${id}-n`}>
             <Textarea id={`${id}-n`} rows={2} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} />
           </Field>
 

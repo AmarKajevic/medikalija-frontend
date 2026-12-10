@@ -16,6 +16,8 @@ export interface SocialTask {
   due: Date;
   /** Dana do roka (negativno = kasni) */
   days: number;
+  /** Rok po Pravilniku: koji korak (list praćenja vodi na beleške, ostalo na dosije) */
+  step?: SocialDeadline["kind"];
   noteId?: string;
 }
 
@@ -38,6 +40,7 @@ export function buildSocialTasks(deadlines: SocialDeadline[], followups: SocialN
       patient: d.patient,
       due: new Date(d.due),
       days: daysFrom(d.due, now),
+      step: d.kind,
     })),
     ...followups
       .filter((n) => n.followUp.date && !n.followUp.done)

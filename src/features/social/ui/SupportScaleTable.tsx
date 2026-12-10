@@ -7,8 +7,8 @@ interface Props {
   readOnly?: boolean;
 }
 
-const roman = (n: number) => ["", "I", "II", "III", "IV"][n] ?? "";
-const levelText = (n: number) => (n ? `${roman(n)} stepen` : "—");
+// Stepen običnim brojem ("2. stepen"), lakše za čitanje od rimskih
+const levelText = (n: number) => (n ? `${n}. stepen` : "—");
 
 // Skala za procenu intenziteta podrške (obrazac 11), kao u metodologiji: 1 = ne može samostalno,
 // 4 = potpuno samostalno. Uz svaki broj piše šta on znači za tu stavku. Zbir oblasti daje stepen
@@ -76,13 +76,13 @@ export default function SupportScaleTable({ value, onChange, readOnly = false }:
       })}
 
       <div className="space-y-2 rounded-xl bg-brand-50 px-4 py-3 text-sm dark:bg-brand-500/10" aria-live="polite">
-        <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        <ul className="space-y-1">
           {summary.groups.map((g) => (
-            <span key={g.key} className="text-gray-600 dark:text-gray-300">
+            <li key={g.key} className="text-gray-600 dark:text-gray-300">
               {g.label}: <strong className="tabular-nums text-gray-900 dark:text-white">{g.now || "—"}</strong> → {levelText(g.levelNow)}
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-brand-100 pt-2 dark:border-brand-500/20">
           <span>
             Ukupno: <strong className="tabular-nums">{summary.totalNow || "—"}</strong>
