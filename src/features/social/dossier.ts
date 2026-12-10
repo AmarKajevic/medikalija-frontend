@@ -17,7 +17,7 @@ export interface SocialContact {
   note: string;
 }
 
-export type ApplicantKind = "" | "self" | "relative" | "guardian" | "other";
+export type ApplicantKind = "" | "self" | "self_relative" | "relative" | "relative_self" | "guardian" | "other";
 
 /** Podnosilac zahteva / obveznik ugovora (potpisuje zahtev, izjave i ugovor) */
 export interface Applicant {
@@ -105,7 +105,8 @@ export interface SocialProfileInput {
   municipality: string;
   dossierNumber: string;
   accommodation: string;
-  pensionType: "" | "old_age" | "family" | "disability" | "foreign" | "none" | "other";
+  /** Socijalni status (ranije "Penzija") */
+  pensionType: "" | "old_age" | "family" | "disability" | "foreign" | "none" | "employed" | "unemployed" | "other";
   incomeNote: string;
   /** Redovna lična primanja: iznos (npr. "38.500 dinara") — ide u obrasce */
   incomeAmount: string;
@@ -234,7 +235,16 @@ export function profileToInput(p: SocialProfile | null): SocialProfileInput {
 }
 
 export const SEX_LABEL: Record<string, string> = { M: "muški", Ž: "ženski" };
-export const APPLICANT_LABEL: Record<string, string> = { self: "sam korisnik", relative: "srodnik", guardian: "staratelj", other: "drugo lice" };
+export const APPLICANT_LABEL: Record<string, string> = {
+  self: "sam korisnik",
+  self_relative: "korisnik u dogovoru sa srodnikom",
+  relative: "srodnik",
+  relative_self: "srodnik u dogovoru sa korisnikom",
+  guardian: "staratelj",
+  other: "drugo lice",
+};
+/** Zahtev podnosi sam korisnik (i "u dogovoru sa srodnikom"): dokumenta koriste njegove podatke */
+export const applicantIsSelf = (kind?: string | null) => kind === "self" || kind === "self_relative";
 export const OBLIGOR_LABEL: Record<ObligorSource, string> = { "": "Isti kao podnosilac zahteva", other: "Drugo lice (upisati podatke)", none: "Nema obveznika — korisnik potpisuje sam" };
 /** Ugovor čl. 2 */
 export const ROOM_LABEL: Record<string, string> = { single: "jednokrevetna soba", double: "dvokrevetna soba", any: "nevezano za kategoriju sobe" };
@@ -289,19 +299,25 @@ export function useAddPayerOption() {
     onSuccess: (d) => qc.setQueryData(["social", "payer-options"], [...d.builtIn, ...d.custom]),
   });
 }
-export const PENSION_LABEL: Record<string, string> = {
-  old_age: "starosna",
-  family: "porodična",
-  disability: "invalidska",
-  foreign: "inostrana",
+/** Socijalni status (polje pensionType): penzija, radni odnos ili nezaposlen; koristi se u svim dokumentima */
+export const SOCIAL_STATUS_LABEL: Record<string, string> = {
+  old_age: "penzioner — starosna penzija",
+  family: "penzioner — porodična penzija",
+  disability: "penzioner — invalidska penzija",
+  foreign: "penzioner — inostrana penzija",
   none: "bez penzije",
+  employed: "u radnom odnosu",
+  unemployed: "nezaposleno lice",
   other: "drugo",
 };
+/** Tekst socijalnog statusa; stari zapisi su imali slobodan tekst ("drugo" ili ništa izabrano) */
+export const socialStatusText = (p?: { pensionType?: string; socialStatus?: string } | null) =>
+  (p?.pensionType && p.pensionType !== "other" ? SOCIAL_STATUS_LABEL[p.pensionType] : "") || p?.socialStatus || (p?.pensionType ? SOCIAL_STATUS_LABEL[p.pensionType] : "") || "";
 export const SUPPORT_LEVELS: Array<{ value: number; label: string; hint: string }> = [
-  { value: 1, label: "I stepen", hint: "Nije sposoban da se samostalno brine o sebi; potrebna kontinuirana pomoć" },
-  { value: 2, label: "II stepen", hint: "Brine o sebi uz fizičko prisustvo i pomoć drugog lica" },
-  { value: 3, label: "III stepen", hint: "Potreban nadzor i podrška" },
-  { value: 4, label: "IV stepen", hint: "Samostalno, odnosno uz podsećanje obavlja životne aktivnosti" },
+  { value: 1, label: "1. stepen", hint: "Nije sposoban da se samostalno brine o sebi; potrebna kontinuirana pomoć" },
+  { value: 2, label: "2. stepen", hint: "Brine o sebi uz fizičko prisustvo i pomoć drugog lica" },
+  { value: 3, label: "3. stepen", hint: "Potreban nadzor i podrška" },
+  { value: 4, label: "4. stepen", hint: "Samostalno, odnosno uz podsećanje obavlja životne aktivnosti" },
 ];
 
 /** JMBG: 13 cifara i ispravna kontrolna cifra (ista provera kao na serveru) */
@@ -600,7 +616,8 @@ export const GOAL_STATUS_LABEL: Record<string, string> = { achieved: "ostvaren",
 
 export interface SocialDeadline {
   patient: { _id: string; name: string; lastName: string };
-  kind: "assessment" | "plan" | "review";
+  /** tracking = list praćenja: bar jedan upis (beleška) mesečno */
+  kind: "assessment" | "plan" | "review" | "tracking";
   due: string;
   basis: string;
 }
@@ -609,6 +626,7 @@ export const DEADLINE_LABEL: Record<SocialDeadline["kind"], string> = {
   assessment: "Procena",
   plan: "Individualni plan",
   review: "Ponovni pregled plana",
+  tracking: "List praćenja",
 };
 
 /** Koliko dana do roka (negativno = kasni) */

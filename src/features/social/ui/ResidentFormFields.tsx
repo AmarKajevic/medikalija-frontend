@@ -25,7 +25,8 @@ import {
   payerLabel,
   useAddPayerOption,
   usePayerOptions,
-  PENSION_LABEL,
+  SOCIAL_STATUS_LABEL,
+  applicantIsSelf,
   PLACEMENT_LABEL,
   SEX_LABEL,
   SocialContact,
@@ -94,17 +95,20 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
 
   const jmbg = jmbgCheck(profile.jmbg, basics.dateOfBirth);
   // JMBG sadrži datum rođenja i pol: popunjavaju se sami čim je JMBG ispravan
+  // (ispravan JMBG je pouzdaniji od ručnog unosa, pa ih i zamenjuje)
   const onJmbg = (value: string) => {
     const digits = value.replace(/[^\d]/g, "").slice(0, 13);
-    const info = jmbgInfo(digits);
-    onProfile({ jmbg: digits, ...(info && !profile.sex ? { sex: info.sex } : {}) });
-    if (info && !basics.dateOfBirth) onBasics({ dateOfBirth: info.birthDate });
+    const info = digits !== profile.jmbg ? jmbgInfo(digits) : null;
+    onProfile({ jmbg: digits, ...(info ? { sex: info.sex } : {}) });
+    if (info) onBasics({ dateOfBirth: info.birthDate });
   };
+  // Razveden ili neoženjen/neudata: nema podataka o bračnom drugu
+  const hasSpouse = profile.maritalStatus !== "divorced" && profile.maritalStatus !== "single";
   const needsGuardian = profile.legalCapacity === "partial" || profile.legalCapacity === "none";
   const setApplicant = (patch: Partial<Applicant>) => onProfile({ applicant: { ...profile.applicant, ...patch } });
   const setObligor = (patch: Partial<Obligor>) => onProfile({ obligor: { ...profile.obligor, ...patch } });
   // Ko je obveznik kad je izabrano "isti kao podnosilac" (za objašnjenje ispod izbora)
-  const applicantIsObligor = profile.applicant.kind && profile.applicant.kind !== "self";
+  const applicantIsObligor = profile.applicant.kind && !applicantIsSelf(profile.applicant.kind);
   const setContract = (patch: Partial<SocialProfileInput["contract"]>) => onProfile({ contract: { ...profile.contract, ...patch } });
   const firstContact = profile.contacts[0] ?? EMPTY_CONTACT;
   if (mode === "social") return <SocialHealthFields basics={basics} onBasics={onBasics} profile={profile} onProfile={onProfile} errors={errors} />;
@@ -127,7 +131,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
           )}
           <Field
-            label="JMBG (nije obavezno)"
+            label="JMBG"
             htmlFor={f("jmbg")}
             error={jmbg.invalid && profile.jmbg.length === 13 ? "JMBG nije ispravan — proverite cifre." : undefined}
             hint={jmbg.info ? `Rođen/a ${formatDay(jmbg.info.birthDate)}, pol ${SEX_LABEL[jmbg.info.sex]} — popunjeno iz JMBG-a.` : "Datum rođenja i pol se popunjavaju sami iz JMBG-a."}
@@ -149,6 +153,11 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
           <Field label="Pol" htmlFor={f("sex")}>
             <Select {...text("sex")}>{options(SEX_LABEL)}</Select>
           </Field>
+          {profile.sex === "Ž" && (
+            <Field label="Devojačko prezime" htmlFor={f("maidenName")} hint="Prezime pre zaključenja braka.">
+              <Input {...text("maidenName")} />
+            </Field>
+          )}
           <Field label="Adresa prebivališta" htmlFor={f("address")} className="sm:col-span-2">
             <Input id={f("address")} value={basics.address} onChange={(e) => onBasics({ address: e.target.value })} placeholder="Ulica i broj, mesto" />
           </Field>
@@ -163,6 +172,16 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
             <Field label="Telefon" htmlFor={f("c0-phone")}>
               <Input id={f("c0-phone")} value={firstContact.phone} onChange={(e) => setFirstContact({ phone: e.target.value })} inputMode="tel" />
+            </Field>
+          </div>
+        )}
+        {mode === "basic" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Telefon korisnika" htmlFor={f("phone")}>
+              <Input {...text("phone")} inputMode="tel" />
+            </Field>
+            <Field label="E-pošta korisnika" htmlFor={f("email")}>
+              <Input {...text("email")} inputMode="email" />
             </Field>
           </div>
         )}
@@ -207,10 +226,10 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nacionalnost (nije obavezno)" htmlFor={f("nationality")} hint="Osetljiv podatak — unosi se samo uz pristanak korisnika.">
+              <Field label="Nacionalnost" htmlFor={f("nationality")} hint="Osetljiv podatak — unosi se samo uz pristanak korisnika.">
                 <Input {...text("nationality")} />
               </Field>
-              <Field label="Veroispovest (nije obavezno)" htmlFor={f("religion")} hint="Osetljiv podatak — unosi se samo uz pristanak korisnika.">
+              <Field label="Veroispovest" htmlFor={f("religion")} hint="Osetljiv podatak — unosi se samo uz pristanak korisnika.">
                 <Input {...text("religion")} />
               </Field>
             </div>
@@ -229,8 +248,8 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               <Field label="Osnov smeštaja" htmlFor={f("placementBasis")}>
                 <Select {...text("placementBasis")}>{options(PLACEMENT_LABEL)}</Select>
               </Field>
-              <Field label="Penzija" htmlFor={f("pensionType")}>
-                <Select {...text("pensionType")}>{options(PENSION_LABEL)}</Select>
+              <Field label="Socijalni status" htmlFor={f("pensionType")} hint="Koristi se u svim dokumentima.">
+                <Select {...text("pensionType")}>{options(SOCIAL_STATUS_LABEL)}</Select>
               </Field>
               <Field label="Ko plaća smeštaj" htmlFor={f("payer")} hint="Izaberite ili ukucajte novu opciju — čuva se u listu.">
                 <PayerSelect id={f("payer")} value={profile.payer} onChange={(payer) => onProfile({ payer })} />
@@ -275,24 +294,22 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               <Field label="Prezime i ime oca" htmlFor={f("fatherName")}>
                 <Input {...text("fatherName")} />
               </Field>
-              <Field label="Prezime pre zaključenja braka" htmlFor={f("maidenName")}>
-                <Input {...text("maidenName")} placeholder="devojačko prezime" />
-              </Field>
               <Field label="Prezime i ime majke" htmlFor={f("motherName")}>
                 <Input {...text("motherName")} />
               </Field>
               <Field label="Devojačko prezime majke" htmlFor={f("motherMaidenName")}>
                 <Input {...text("motherMaidenName")} />
               </Field>
-              <Field label="Bračni drug — prezime i ime" htmlFor={f("sp-name")}>
-                <Input id={f("sp-name")} value={profile.spouse.name} onChange={(e) => onProfile({ spouse: { ...profile.spouse, name: e.target.value } })} />
-              </Field>
-              <Field label="Bračni drug — adresa" htmlFor={f("sp-address")}>
-                <Input id={f("sp-address")} value={profile.spouse.address} onChange={(e) => onProfile({ spouse: { ...profile.spouse, address: e.target.value } })} />
-              </Field>
-              <Field label="Socijalni status" htmlFor={f("socialStatus")}>
-                <Input {...text("socialStatus")} placeholder="npr. penzioner" />
-              </Field>
+              {hasSpouse && (
+                <>
+                  <Field label="Bračni drug — prezime i ime" htmlFor={f("sp-name")}>
+                    <Input id={f("sp-name")} value={profile.spouse.name} onChange={(e) => onProfile({ spouse: { ...profile.spouse, name: e.target.value } })} />
+                  </Field>
+                  <Field label="Bračni drug — adresa" htmlFor={f("sp-address")}>
+                    <Input id={f("sp-address")} value={profile.spouse.address} onChange={(e) => onProfile({ spouse: { ...profile.spouse, address: e.target.value } })} />
+                  </Field>
+                </>
+              )}
               <Field label="Zdravstveno osiguranje — osnov" htmlFor={f("insuranceBasis")}>
                 <Input {...text("insuranceBasis")} placeholder="npr. penzioner" />
               </Field>
@@ -321,6 +338,9 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </div>
             {profile.applicant.kind && profile.applicant.kind !== "self" && (
               <div className="grid gap-4 sm:grid-cols-3">
+                {profile.applicant.kind === "self_relative" && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 sm:col-span-3">Zahtev potpisuje korisnik; ovde upišite srodnika sa kojim je dogovoreno.</p>
+                )}
                 <Field label="Ime i prezime" htmlFor={f("ap-name")}>
                   <Input id={f("ap-name")} value={profile.applicant.name} onChange={(e) => setApplicant({ name: e.target.value })} />
                 </Field>
@@ -532,7 +552,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 >
                   <LuTrash2 className="h-4 w-4" />
                 </button>
-                <Input className="sm:col-span-3" aria-label={`Kontakt ${i + 1}: adresa`} value={c.address} onChange={(e) => setContact(i, { address: e.target.value })} placeholder="Adresa (nije obavezno)" />
+                <Input className="sm:col-span-3" aria-label={`Kontakt ${i + 1}: adresa`} value={c.address} onChange={(e) => setContact(i, { address: e.target.value })} placeholder="Adresa" />
                 <Checkbox id={f(`c${i}-em`)} className="sm:col-span-2 sm:self-center" label="Hitni kontakt" checked={c.emergency} onChange={(e) => setContact(i, { emergency: e.target.checked })} />
               </div>
             ))}

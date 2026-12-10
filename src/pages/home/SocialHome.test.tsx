@@ -50,9 +50,9 @@ describe("SocialHome", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.get.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/social/deadlines")) return { data: { deadlines: [{ patient: milica, kind: "assessment", due: `${iso(-2)}T00:00:00.000Z`, basis: "10 dana od prijema" }] } };
+      if (url.startsWith("/api/social/deadlines")) return { data: { deadlines: [{ patient: milica, kind: "assessment", due: `${iso(-2)}T00:00:00.000Z`, basis: "10 dana od prijema" }, { patient: milica, kind: "tracking", due: `${iso(20)}T00:00:00.000Z`, basis: "30 dana od prijema" }] } };
       if (url.startsWith("/api/social-notes")) return { data: { notes: url.includes("followUp=open") ? [note("n1", 1, "Pozvati CSR")] : [] } };
-      if (url.startsWith("/api/patient")) return { data: { patients: [{ ...milica, admissionDate: `${iso(-5)}T00:00:00.000Z`, dischargeDate: null }, { _id: "p2", name: "Stari", lastName: "Korisnik", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null }] } };
+      if (url.startsWith("/api/patient")) return { data: { patients: [{ ...milica, admissionDate: `${iso(-5)}T00:00:00.000Z`, dischargeDate: null, dossierNumber: "SR-2026/087" }, { _id: "p2", name: "Stari", lastName: "Korisnik", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null }] } };
       return { data: {} };
     });
   });
@@ -64,6 +64,8 @@ describe("SocialHome", () => {
     expect(within(list).getByText("Pozvati CSR · Jovanović Milica")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Procena · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=procena");
     expect(screen.getByRole("button", { name: "Završi podsetnik: Pozvati CSR" })).toBeInTheDocument();
+    // List praćenja vodi na beleške korisnika
+    expect(screen.getByRole("link", { name: /List praćenja · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=notes");
   });
 
   it("lista korisnika: svi na smeštaju, pretraga, novi prijemi; dosije i karton jednim klikom", async () => {
@@ -74,6 +76,15 @@ describe("SocialHome", () => {
     expect(within(list).getByText("novi")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Dosije (prijem): Jovanović Milica" })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=prijem");
     expect(screen.getByRole("link", { name: "Karton: Jovanović Milica" })).toHaveAttribute("href", "/patients/p1?tab=social&social=profile");
+
+    // Broj dosijea je prvi u redu; rok koji kasni piše i šta kasni
+    const row = within(list).getByText("Jovanović Milica").closest("li")!;
+    expect(row.textContent!.indexOf("SR-2026/087")).toBeLessThan(row.textContent!.indexOf("Jovanović Milica"));
+    expect(within(row).getByText("Kasni 2 dana: procena")).toBeInTheDocument();
+    expect(within(row).getByText("List praćenja za 20 dana")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Pretraži korisnike"), "087");
+    expect(within(screen.getByRole("list", { name: "Korisnici" })).queryByText("Korisnik Stari")).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Pretraži korisnike"));
 
     await user.type(screen.getByLabelText("Pretraži korisnike"), "star");
     expect(within(screen.getByRole("list", { name: "Korisnici" })).queryByText("Jovanović Milica")).not.toBeInTheDocument();

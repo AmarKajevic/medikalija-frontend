@@ -173,7 +173,10 @@ function useRefresh() {
 export interface NewSupplyEntry {
   kind: SupplyKind;
   patientId: string;
+  /** Prazno kod dodatne fizikalne zadate brojem puta nedeljno */
   optionId: string;
+  /** Dodatna fizikalna bez opcije: koliko puta nedeljno */
+  timesPerWeek?: number;
   amount: number;
   provider: SupplyProvider;
   providerName: string;

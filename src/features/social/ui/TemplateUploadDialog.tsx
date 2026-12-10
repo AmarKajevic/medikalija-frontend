@@ -91,7 +91,7 @@ export default function TemplateUploadDialog({ open, onClose, template }: Props)
       }
     >
       <form id={formId} onSubmit={onSubmit} className="space-y-4" noValidate>
-        <Field label={template ? "Novi fajl (nije obavezno)" : "Word fajl (.docx)"} htmlFor={`${id}-file`} hint={template ? `Trenutno: ${template.fileName}` : "Najviše 2 MB."}>
+        <Field label={template ? "Novi fajl" : "Word fajl (.docx)"} htmlFor={`${id}-file`} hint={template ? `Trenutno: ${template.fileName}` : "Najviše 2 MB."}>
           <input
             id={`${id}-file`}
             type="file"
@@ -132,7 +132,7 @@ export default function TemplateUploadDialog({ open, onClose, template }: Props)
         <Field label="Naziv" htmlFor={`${id}-name`}>
           <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} placeholder="npr. Ugovor o smeštaju" leading={<LuFileText className="h-4 w-4" />} maxLength={120} />
         </Field>
-        <Field label="Opis (nije obavezno)" htmlFor={`${id}-desc`}>
+        <Field label="Opis" htmlFor={`${id}-desc`}>
           <Input id={`${id}-desc`} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Kada se koristi" maxLength={300} />
         </Field>
       </form>

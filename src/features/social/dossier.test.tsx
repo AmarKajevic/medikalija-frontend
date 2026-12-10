@@ -83,6 +83,11 @@ describe("podaci korisnika", () => {
     const onClose = vi.fn();
     const { user } = renderWithProviders(<SocialProfileDialog open onClose={onClose} patient={{ ...patient, dateOfBirth: "1940-01-01T00:00:00.000Z" }} profile={null} />);
     await user.type(screen.getByLabelText(/JMBG/), MILICA_JMBG);
+    // Ispravan JMBG zamenjuje datum rođenja; ručna promena posle toga se ne slaže
+    expect(screen.getByLabelText("Datum rođenja")).toHaveValue("15.03.1938");
+    await user.clear(screen.getByLabelText("Datum rođenja"));
+    await user.type(screen.getByLabelText("Datum rođenja"), "01.01.1940");
+    await user.tab();
     expect(screen.getByText("Ne slaže se sa JMBG-om.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
     expect(api.patch).not.toHaveBeenCalled();
@@ -244,16 +249,16 @@ describe("stručni dokumenti po obrascima", () => {
     expect(screen.getByText("Samostalno koristi toalet, održava higijenu genitalne regije i toaleta.", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText(/ocenjeno 1\/26/)).toBeInTheDocument();
 
-    // Sve stavke 3 → III u svakoj oblasti → III stepen
+    // Sve stavke 3 → 3. stepen u svakoj oblasti → 3. stepen
     for (const { key } of SCALE_GROUPS.flatMap((g) => g.items)) {
       const label = SCALE_GROUPS.flatMap((g) => g.items).find((i) => i.key === key)!.label;
       fireEvent.change(screen.getByLabelText(`${label}: stanje na prijemu`), { target: { value: "3" } });
     }
-    expect(screen.getByText(/^Stepen podrške:/).textContent).toContain("III stepen");
+    expect(screen.getByText(/^Stepen podrške:/).textContent).toContain("3. stepen");
     // Mobilnost 2 + 2 = 4 → II; dominantni je najniži stepen → II
     fireEvent.change(screen.getByLabelText("Mobilnost unutar ustanove: stanje na prijemu"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Mobilnost u spoljnoj sredini: stanje na prijemu"), { target: { value: "2" } });
-    expect(screen.getByText(/^Stepen podrške:/).textContent).toContain("II stepen");
+    expect(screen.getByText(/^Stepen podrške:/).textContent).toContain("2. stepen");
     await user.click(screen.getByRole("button", { name: "Sačuvaj nacrt" }));
     expect(api.post).toHaveBeenCalledWith("/api/social/documents", expect.objectContaining({ type: "support_scale", scale: expect.objectContaining({ toilet: { now: 3, expected: null }, indoor: { now: 2, expected: null } }) }));
   });
@@ -280,7 +285,7 @@ describe("stručni dokumenti po obrascima", () => {
     expect(screen.queryByLabelText("Rizici")).not.toBeInTheDocument();
     expect(screen.getByText("Uneto u ranijem obliku dokumenta")).toBeInTheDocument();
     expect(screen.getByText("Dijabetes")).toBeInTheDocument();
-    expect(screen.getByText("II stepen")).toBeInTheDocument();
+    expect(screen.getByText("2. stepen")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Obrazac (Word)" })).toBeInTheDocument();
   });
 
@@ -406,5 +411,70 @@ describe("Word šabloni", () => {
     const broken = await checkTemplate(docx(run("{ime_prezime")), catalog);
     expect(broken.errors[0]).toMatch(/zatvorenu zagradu/);
     expect((await checkTemplate(new TextEncoder().encode("nije docx").buffer, catalog)).errors[0]).toMatch(/nije Word/);
+  });
+});
+
+describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
+  it("JMBG daje datum i pol; za ženski pol devojačko prezime; telefon i e-pošta ispod kontakta porodice", async () => {
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    expect(screen.queryByLabelText("Devojačko prezime")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("JMBG")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("JMBG"), MILICA_JMBG);
+    expect(screen.getByLabelText("Datum rođenja")).toHaveValue("15.03.1938");
+    expect(screen.getByLabelText("Pol")).toHaveValue("Ž");
+    expect(screen.getByLabelText("Devojačko prezime")).toBeInTheDocument();
+    expect(screen.getByLabelText("Telefon korisnika")).toBeInTheDocument();
+    expect(screen.getByLabelText("E-pošta korisnika")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Pol"), "M");
+    expect(screen.queryByLabelText("Devojačko prezime")).not.toBeInTheDocument();
+  });
+
+  it("detaljni: socijalni status umesto penzije; razveden bez bračnog druga; novi podnosioci zahteva; (nije obavezno) samo kod lekara", async () => {
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
+    expect(screen.queryByLabelText("Penzija")).not.toBeInTheDocument();
+    const status = screen.getByLabelText("Socijalni status");
+    expect(within(status).getByRole("option", { name: "u radnom odnosu" })).toBeInTheDocument();
+    expect(within(status).getByRole("option", { name: "nezaposleno lice" })).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/Socijalni status/)).toHaveLength(1);
+    expect(screen.queryByLabelText("Prezime pre zaključenja braka")).not.toBeInTheDocument();
+
+    expect(screen.getByLabelText("Bračni drug — prezime i ime")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Bračni status"), "divorced");
+    expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Bračni drug — adresa")).not.toBeInTheDocument();
+
+    const applicant = screen.getByLabelText("Zahtev podnosi");
+    expect(within(applicant).getByRole("option", { name: "korisnik u dogovoru sa srodnikom" })).toBeInTheDocument();
+    expect(within(applicant).getByRole("option", { name: "srodnik u dogovoru sa korisnikom" })).toBeInTheDocument();
+
+    expect(screen.getAllByText(/nije obavezno/)).toHaveLength(1);
+    expect(screen.getByText("Izabrani lekar (nije obavezno)")).toBeInTheDocument();
+  });
+
+  it("dodatne usluge: paket perionice iz liste i fizikalna puta nedeljno, upisuju se od datuma prijema", async () => {
+    api.get.mockImplementation(async (url: string) => {
+      if (url === "/api/social/staff") return { data: { staff: [] } };
+      if (url.startsWith("/api/supplies/options?kind=laundry")) return { data: { options: [{ _id: "o1", kind: "laundry", name: "Pranje i peglanje", priceRSD: 2500, active: true }] } };
+      if (url.startsWith("/api/supplies/options")) return { data: { options: [] } };
+      return { data: {} };
+    });
+    api.post.mockImplementation(async (url: string) => (url === "/api/social/residents" ? { data: { patient: { _id: "new", name: "Milica", lastName: "Jovanović" } } } : { data: { message: "ok" } }));
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    await user.type(screen.getByLabelText("Ime"), "Milica");
+    await user.type(screen.getByLabelText("Prezime"), "Jovanović");
+    await user.click(screen.getByRole("tab", { name: "Dodatne usluge" }));
+
+    const laundry = screen.getByRole("group", { name: "Usluge perionice veša" });
+    await waitFor(() => expect(within(laundry).getByLabelText("Paket")).toBeEnabled());
+    await user.selectOptions(within(laundry).getByLabelText("Paket"), "o1");
+    await user.click(within(laundry).getByText("Od doma"));
+    await user.type(screen.getByLabelText("Koliko puta nedeljno"), "2");
+    await user.click(screen.getByRole("button", { name: "Sačuvaj korisnika" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(3));
+    const admission = api.post.mock.calls[0]![1].patient.admissionDate;
+    expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "laundry", patientId: "new", optionId: "o1", provider: "home", recurring: true, date: admission }));
+    expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", patientId: "new", timesPerWeek: 2, date: admission }));
   });
 });

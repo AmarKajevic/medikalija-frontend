@@ -31,6 +31,8 @@ type PatientRow = {
   contactPerson?: string;
   address?: string;
   createdAt?: string;
+  /** Broj dosijea iz socijalnog kartona ("" = nije unet) */
+  dossierNumber?: string;
 };
 
 type Filter = "active" | "discharged" | "all";
@@ -81,6 +83,17 @@ export default function PatientsPage() {
   );
 
   const columns: Column<PatientRow>[] = [
+    // Broj dosijea prvi: socijalni radnik i uprava traže korisnika po dosijeu
+    ...(canAdd
+      ? [
+          {
+            id: "dossier",
+            header: "Broj dosijea",
+            sortValue: (p: PatientRow) => p.dossierNumber || null,
+            cell: (p: PatientRow) => <span className="whitespace-nowrap font-medium tabular-nums text-gray-900 dark:text-white">{p.dossierNumber || <span className="font-normal text-gray-400">—</span>}</span>,
+          } satisfies Column<PatientRow>,
+        ]
+      : []),
     {
       id: "name",
       header: "Korisnik",
@@ -214,8 +227,8 @@ export default function PatientsPage() {
           loading={isLoading}
           getRowId={(p) => p._id}
           onRowClick={(p) => navigate(paths.patient(p._id))}
-          searchText={(p) => `${p.name} ${p.lastName} ${p.contactPerson ?? ""} ${p.address ?? ""}`}
-          searchPlaceholder="Pretraži po imenu, kontaktu, adresi..."
+          searchText={(p) => `${p.dossierNumber ?? ""} ${p.name} ${p.lastName} ${p.contactPerson ?? ""} ${p.address ?? ""}`}
+          searchPlaceholder="Pretraži po broju dosijea, imenu, kontaktu..."
           empty={{
             icon: <LuUsers />,
             title: filter === "discharged" ? "Nema otpuštenih korisnika" : "Još nema korisnika",

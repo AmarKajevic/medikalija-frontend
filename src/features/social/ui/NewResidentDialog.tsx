@@ -9,24 +9,39 @@ import { todayIso } from "@shared/lib/dateText";
 import { paths } from "@app/paths";
 import { changedFields, EMPTY_PROFILE, jmbgCheck, PatientBasics, SocialProfileInput, useCreateResident, useSocialStaff } from "@features/social/dossier";
 import ResidentFormFields, { FormMode } from "./ResidentFormFields";
+import { api } from "@shared/api/api";
+import { SUPPLY_KIND, type SupplyKind } from "@features/supplies/model";
+import ServiceFields from "@features/supplies/ui/ServiceFields";
+import { emptyService, serviceChosen, serviceError, serviceToEntry, type ServiceDraft } from "@features/supplies/serviceDraft";
+import { useQueryClient } from "@tanstack/react-query";
+
+/** Kartica "Dodatne usluge" pored osnovnih, detaljnih i socijalno-zdravstvenih podataka */
+type DialogMode = FormMode | "services";
+const SERVICE_KINDS: SupplyKind[] = ["laundry", "hygiene", "physio"];
+type Services = Record<SupplyKind, ServiceDraft>;
+const emptyServices = (): Services => ({ laundry: emptyService(""), hygiene: emptyService(""), physio: emptyService("") });
 
 interface Draft {
-  mode: FormMode;
+  mode: DialogMode;
   basics: PatientBasics;
   admissionDate: string;
   profile: SocialProfileInput;
+  services: Services;
 }
 
 // Nedovršen unos se čuva u pregledaču (samo na ovom računaru) dok se korisnik ne sačuva,
 // da se ništa ne izgubi ako se prozor slučajno zatvori.
 const DRAFT_KEY = "medikalija:new-resident-draft";
 const EMPTY_BASICS: PatientBasics = { name: "", lastName: "", dateOfBirth: "", address: "" };
-const emptyDraft = (): Draft => ({ mode: "basic", basics: { ...EMPTY_BASICS }, admissionDate: todayIso(), profile: structuredClone(EMPTY_PROFILE) });
+const emptyDraft = (): Draft => ({ mode: "basic", basics: { ...EMPTY_BASICS }, admissionDate: todayIso(), profile: structuredClone(EMPTY_PROFILE), services: emptyServices() });
 
 const readDraft = (): Draft | null => {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
-    return raw ? (JSON.parse(raw) as Draft) : null;
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Draft;
+    // Stari nesačuvan unos (pre "Dodatnih usluga")
+    return { ...d, services: { ...emptyServices(), ...(d.services ?? {}) } };
   } catch {
     return null;
   }
@@ -39,7 +54,8 @@ const writeDraft = (d: Draft | null) => {
     // pregledač ne dozvoljava čuvanje — unos i dalje radi, samo se ne pamti
   }
 };
-const isEmpty = (d: Draft) => !d.basics.name.trim() && !d.basics.lastName.trim() && Object.keys(changedFields(EMPTY_PROFILE, d.profile)).length === 0;
+const isEmpty = (d: Draft) =>
+  !d.basics.name.trim() && !d.basics.lastName.trim() && Object.keys(changedFields(EMPTY_PROFILE, d.profile)).length === 0 && !SERVICE_KINDS.some((k) => serviceChosen(k, d.services[k]));
 
 // Novi korisnik: osnovni podaci (brz unos) ili detaljni (sve za dokumentaciju). Obavezni su samo
 // ime, prezime i datum prijema; ostalo se dopunjuje kasnije u dosijeu.
@@ -47,6 +63,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
   const formId = useId();
   const navigate = useNavigate();
   const create = useCreateResident();
+  const qc = useQueryClient();
   const { data: staff = [] } = useSocialStaff(open);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [restored, setRestored] = useState(false);
@@ -91,6 +108,11 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
     const jmbg = jmbgCheck(profile.jmbg, basics.dateOfBirth);
     if (jmbg.invalid) return notify.error("JMBG nije ispravan. Ispravite ga ili ga obrišite i dopunite kasnije.");
     if (jmbg.mismatch) return notify.error("Datum rođenja se ne slaže sa JMBG-om.");
+    const serviceErr = SERVICE_KINDS.map((k) => serviceError(k, { ...draft.services[k], date: admissionDate })).find(Boolean);
+    if (serviceErr) {
+      setDraft((d) => ({ ...d, mode: "services" }));
+      return notify.error(serviceErr);
+    }
     create.mutate(
       {
         patient: { ...basics, name: basics.name.trim(), lastName: basics.lastName.trim(), admissionDate },
@@ -98,9 +120,20 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
         profile: changedFields(EMPTY_PROFILE, { ...profile, contacts: profile.contacts.filter((c) => c.name.trim()) }),
       },
       {
-        onSuccess: ({ patient }) => {
+        onSuccess: async ({ patient }) => {
           writeDraft(null);
+          // Dodatne usluge: od datuma prijema (perionica i higijena od doma idu upravi na odobrenje)
+          const failed: string[] = [];
+          for (const k of SERVICE_KINDS.filter((k) => serviceChosen(k, draft.services[k]))) {
+            try {
+              await api.post("/api/supplies/entries", serviceToEntry(k, patient._id, { ...draft.services[k], date: admissionDate }));
+            } catch {
+              failed.push(SUPPLY_KIND[k].title);
+            }
+          }
+          void qc.invalidateQueries({ queryKey: ["supplies"] });
           notify.success(`${patient.name} ${patient.lastName} je dodat/a. Ostale podatke možete dopuniti u dosijeu.`);
+          if (failed.length) notify.error(`Nije sačuvano: ${failed.join(", ")}. Dodajte na kartonu korisnika (Dodaj).`);
           onClose();
           navigate(`${paths.patient(patient._id)}?tab=social`);
         },
@@ -148,8 +181,27 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
               { value: "basic", label: "Osnovni podaci" },
               { value: "detailed", label: "Detaljni podaci" },
               { value: "social", label: "Socijalno-zdravstveni podaci" },
+              { value: "services", label: "Dodatne usluge" },
             ]}
           />
+          {draft.mode === "services" ? (
+            <div className="space-y-5">
+              <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-white/[0.03] dark:text-gray-400">
+                Usluge počinju od datuma prijema. Kasnije se dodaju na kartonu korisnika (dugme „Dodaj”), gde se bira i datum početka.
+              </p>
+              {SERVICE_KINDS.map((k) => (
+                <fieldset key={k} className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                  <legend className="px-1 text-sm font-semibold text-gray-900 dark:text-white/90">{SUPPLY_KIND[k].title}</legend>
+                  <ServiceFields
+                    kind={k}
+                    value={draft.services[k]}
+                    showDate={false}
+                    onChange={(patch) => setDraft((d) => ({ ...d, services: { ...d.services, [k]: { ...d.services[k], ...patch } } }))}
+                  />
+                </fieldset>
+              ))}
+            </div>
+          ) : (
           <ResidentFormFields
             mode={draft.mode}
             basics={draft.basics}
@@ -160,6 +212,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
             admission={{ value: draft.admissionDate, onChange: (v) => setDraft((d) => ({ ...d, admissionDate: v })) }}
             errors={errors}
           />
+          )}
         </form>
       </Dialog>
       <ConfirmDialog
