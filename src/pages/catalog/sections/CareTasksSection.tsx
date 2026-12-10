@@ -164,7 +164,7 @@ export default function CareTasksSection() {
         open={dialog?.type === "delete"}
         onClose={() => setDialog(null)}
         title="Obrisati uslugu?"
-        description="Ako je usluga već korišćena, biće arhivirana: nestaje sa liste za sestre, a ostaje u istoriji nege."
+        description="Usluga se briše iz šablona i više se ne nudi sestrama. Već upisana nega ostaje u istoriji."
         confirmText="Obriši"
         loading={remove.isPending}
         onConfirm={() =>

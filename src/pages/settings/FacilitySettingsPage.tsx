@@ -28,6 +28,8 @@ interface FieldDef {
   hint?: string;
   placeholder?: string;
   type?: string;
+  /** Cela širina reda (naziv banke i tekući račun stoje jedno ispod drugog) */
+  wide?: boolean;
 }
 
 const SECTIONS: Array<{ title: string; description: string; icon: React.ReactNode; fields: FieldDef[] }> = [
@@ -53,7 +55,8 @@ const SECTIONS: Array<{ title: string; description: string; icon: React.ReactNod
       { key: "phone", label: "Telefon", type: "tel" },
       { key: "email", label: "E-mail", type: "email" },
       { key: "website", label: "Sajt", placeholder: "www.primer.rs" },
-      { key: "bankAccount", label: "Tekući račun", hint: "Za uplatu; ispisuje se ispod obračuna.", placeholder: "160-0000000000000-00" },
+      { key: "bankName", label: "Naziv banke", placeholder: "npr. Banca Intesa", wide: true },
+      { key: "bankAccount", label: "Tekući račun", hint: "Za uplatu; na specifikaciji se ispisuje pored naziva banke.", placeholder: "160-0000000000000-00", wide: true },
     ],
   },
 ];
@@ -173,7 +176,8 @@ function FacilityForm() {
               <CardHeader icon={section.icon} title={section.title} description={section.description} />
               <CardBody className="grid gap-4 sm:grid-cols-2">
                 {section.fields.map((f) => (
-                  <Field key={f.key} label={f.label} htmlFor={`${formId}-${f.key}`} hint={f.hint}>
+                  <div key={f.key} className={f.wide ? "sm:col-span-2" : undefined}>
+                  <Field label={f.label} htmlFor={`${formId}-${f.key}`} hint={f.hint}>
                     <Input
                       id={`${formId}-${f.key}`}
                       type={f.type ?? "text"}
@@ -183,6 +187,7 @@ function FacilityForm() {
                       required={f.key === "name"}
                     />
                   </Field>
+                  </div>
                 ))}
               </CardBody>
             </Card>

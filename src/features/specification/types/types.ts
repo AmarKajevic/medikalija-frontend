@@ -1,4 +1,4 @@
-export type SpecificationItemCategory = "medicine" | "articles" | "combination" | "professional" | "care" | "physio" | "extra";
+export type SpecificationItemCategory = "medicine" | "articles" | "combination" | "bundle" | "professional" | "care" | "physio" | "extra";
 
 export type SpecificationItem = {
   _id: string;

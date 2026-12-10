@@ -9,7 +9,7 @@ import { formatDay } from "@shared/lib/calendarDay";
 import { DEFAULT_FACILITY, useFacility } from "@entities/facility/facility";
 import { DEFAULT_QR, DEFAULT_SPEC_TEMPLATE, fillTitle, isSectionOn } from "@entities/spec-template/specTemplate";
 import { fetchSharePayment, fetchSharedSpec, startCheckout, type PaymentSummary } from "@features/specification/lib/share";
-import { fillVarsOf, paymentQrOf, specModel, todayLabel } from "@features/specification/lib/specDocument";
+import { accountLine, fillVarsOf, paymentQrOf, specModel, todayLabel } from "@features/specification/lib/specDocument";
 import { normalizeAccount } from "@features/specification/lib/ipsQr";
 import SpecDocumentView from "@features/specification/ui/SpecDocumentView";
 import PaymentPanel from "./PaymentPanel";
@@ -182,7 +182,7 @@ export default function SharedSpecificationPage() {
             data={{
               ipsText: ips.text,
               recipient: [facility.name, facility.city].filter(Boolean).join(", "),
-              account: facility.bankAccount,
+              account: accountLine(facility),
               accountDigits: normalizeAccount(facility.bankAccount) ?? facility.bankAccount,
               amountLabel: vars.totalRSD ?? "",
               amountPlain: (Number(doc.totalRSD) || 0).toFixed(2).replace(".", ","),

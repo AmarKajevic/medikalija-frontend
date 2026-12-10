@@ -219,7 +219,7 @@ export const PLACEHOLDERS: Array<{ token: string; label: string }> = [
   { token: "{telefon}", label: "telefon" },
   { token: "{email}", label: "e-mail ustanove" },
   { token: "{web}", label: "sajt" },
-  { token: "{racun}", label: "tekući račun" },
+  { token: "{racun}", label: "naziv banke i tekući račun" },
   { token: "{napomena}", label: "napomena iz specifikacije" },
   { token: "{link}", label: "link za pregled na mreži" },
 ];

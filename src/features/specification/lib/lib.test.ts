@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeBilling } from "./billing";
 import { periodProgress } from "./period";
 import { categoryOf, itemDisplayName, itemNameParts } from "./items";
+import { accountLine } from "./specDocument";
 import type { Specification, SpecificationItem } from "@features/specification/types/types";
 
 describe("computeBilling", () => {
@@ -75,5 +76,27 @@ describe("stavke specifikacije", () => {
     // Na štampi se cene štampaju posebno (sitnije od naziva)
     expect(itemNameParts(combo)).toEqual({ text: "6-Lab analize i patronaža - Vađenje krvi+KKS+CRP", prices: "420+190,50" });
     expect(itemNameParts(item({ name: "Andol" }))).toEqual({ text: "Andol", prices: "" });
+  });
+});
+
+describe("kombinacija stavki i tekući račun", () => {
+  const item = (over: Partial<SpecificationItem>): SpecificationItem => ({ _id: "1", name: "X", amount: 1, price: 0, ...over });
+  it("kombinacija stavki je jedna stavka: delovi spojeni sa „ + ”, u svojoj grupi", () => {
+    const bundle = item({
+      name: "Previjanje",
+      category: "bundle",
+      analyses: [
+        { _id: "1", name: "Brufen × 2", price: 30 },
+        { _id: "2", name: "Gaza × 3", price: 0 },
+        { _id: "3", name: "Prevoz", price: 1000 },
+      ],
+    });
+    expect(categoryOf(bundle)).toBe("bundle");
+    expect(itemDisplayName(bundle)).toBe("Previjanje - Brufen × 2 + Gaza × 3 + Prevoz = 30+1000");
+  });
+
+  it("naziv banke ide pored tekućeg računa", () => {
+    expect(accountLine({ bankName: "Banca Intesa", bankAccount: "160-123-45" })).toBe("Banca Intesa 160-123-45");
+    expect(accountLine({ bankAccount: "160-123-45" })).toBe("160-123-45");
   });
 });

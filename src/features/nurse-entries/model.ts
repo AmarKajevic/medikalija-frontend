@@ -131,7 +131,7 @@ export function useSaveCareTask() {
 export function useDeleteCareTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => (await api.delete(`/api/care-tasks/${id}`)).data as { archived: boolean; message: string },
+    mutationFn: async (id: string) => (await api.delete(`/api/care-tasks/${id}`)).data as { message: string },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["careTasks"] }),
   });
 }

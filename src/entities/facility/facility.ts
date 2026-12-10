@@ -16,6 +16,8 @@ export interface Facility {
   phone: string;
   email: string;
   website: string;
+  /** Naziv banke: na specifikaciji ide pored tekućeg računa */
+  bankName: string;
   bankAccount: string;
   /** data URL (PNG/JPG/WebP) ili prazno */
   logo: string;
@@ -32,6 +34,7 @@ export const DEFAULT_FACILITY: Facility = {
   phone: "",
   email: "",
   website: "",
+  bankName: "",
   bankAccount: "",
   logo: "",
 };

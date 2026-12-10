@@ -25,7 +25,7 @@ import {
 } from "@entities/spec-template/specTemplate";
 import { partGroupOf, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
 import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows, type ResolvedColumn, type ResolvedLine } from "./specParts";
-import { fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
+import { accountLine, fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
 
 export type { SpecDocument } from "./specDocument";
 
@@ -421,7 +421,7 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
     if (Array.isArray(n.stack) && n.stack.length) trimBottom(n.stack[n.stack.length - 1]);
   };
   trimBottom(content[content.length - 1]);
-  const footerText = t.texts.footer || (facility.bankAccount ? `Uplata na račun: ${facility.bankAccount} · ${facility.name}` : "");
+  const footerText = t.texts.footer || (facility.bankAccount ? `Uplata na račun: ${accountLine(facility)} · ${facility.name}` : "");
 
   // pdfmake tipovi zahtevaju literalne tipove za svaku ćeliju; struktura je proverena ručno
   return {
