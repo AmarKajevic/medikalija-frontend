@@ -22,6 +22,7 @@ import {
   PatientBasics,
   SOCIAL_STATUS_LABEL,
   applicantIsSelf,
+  formatAmountText,
   hasSpouse,
   PLACEMENT_LABEL,
   SEX_LABEL,
@@ -277,7 +278,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               </div>
             )}
             <Field label="Redovna lična primanja (iznos)" htmlFor={f("incomeAmount")} hint="Samo iznos — tako se štampa u obrascima.">
-              <Input {...text("incomeAmount")} inputMode="decimal" maxLength={60} placeholder="npr. 38.500 dinara" />
+              <Input {...text("incomeAmount")} onChange={(e) => onProfile({ incomeAmount: formatAmountText(e.target.value) })} inputMode="decimal" maxLength={60} placeholder="npr. 38.500 dinara" />
             </Field>
             <Field label="Napomena o prihodima" htmlFor={f("incomeNote")}>
               <Input {...text("incomeNote")} placeholder="npr. tuđa nega i pomoć" />

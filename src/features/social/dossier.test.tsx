@@ -13,7 +13,7 @@ vi.mock("@shared/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 
-import { changedFields, deadlineState, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
+import { changedFields, deadlineState, formatAmountText, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
 import SocialProfileDialog from "./ui/SocialProfileDialog";
 import NewResidentDialog from "./ui/NewResidentDialog";
 import SocialDocumentDialog from "./ui/SocialDocumentDialog";
@@ -51,6 +51,15 @@ describe("pomoćne funkcije", () => {
     expect(isValidJmbg(MILICA_JMBG.slice(0, 12) + String((Number(MILICA_JMBG[12]) + 1) % 10))).toBe(false);
     expect(jmbgInfo(MILICA_JMBG)).toEqual({ birthDate: "1938-03-15", sex: "Ž" });
     expect(jmbgInfo("12345")).toBeNull();
+  });
+
+  it("iznos primanja: tačka na hiljade dok se kuca", () => {
+    expect(formatAmountText("112000")).toBe("112.000");
+    expect(formatAmountText("38500 dinara")).toBe("38.500 dinara");
+    expect(formatAmountText("38.5000")).toBe("385.000");
+    expect(formatAmountText("1250000,50")).toBe("1.250.000,50");
+    expect(formatAmountText("950")).toBe("950");
+    expect(formatAmountText("")).toBe("");
   });
 
   it("samo promenjena polja; stanje roka", () => {
@@ -449,6 +458,8 @@ describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
     expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Bračni status"), "married");
     expect(screen.getByLabelText("Bračni drug — prezime i ime")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Redovna lična primanja (iznos)"), "112000");
+    expect(screen.getByLabelText("Redovna lična primanja (iznos)")).toHaveValue("112.000");
     // Jedno pitanje o plaćanju: "Ko plaća smeštaj"
     expect(screen.queryByLabelText(/Ko snosi troškove/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Ko plaća smeštaj/)).toBeInTheDocument();
