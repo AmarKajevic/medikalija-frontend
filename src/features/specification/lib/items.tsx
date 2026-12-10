@@ -1,4 +1,4 @@
-import { LuActivity, LuBriefcaseMedical, LuDroplet, LuDroplets, LuFlaskConical, LuFlaskRound, LuHeartHandshake, LuPackage, LuPill, LuPillBottle, LuReceipt, LuShirt, LuSparkles, LuSyringe, LuTestTube } from "react-icons/lu";
+import { LuActivity, LuBoxes, LuBriefcaseMedical, LuDroplet, LuDroplets, LuFlaskConical, LuFlaskRound, LuHeartHandshake, LuPackage, LuPill, LuPillBottle, LuReceipt, LuShirt, LuSparkles, LuSyringe, LuTestTube } from "react-icons/lu";
 import { formatQty } from "@shared/lib/format";
 import { SpecificationItem } from "@features/specification/types/types";
 import { withoutExtraTag } from "@features/physio/name";
@@ -14,6 +14,7 @@ export const CATEGORY_META = {
   articles: { label: "Potrošni materijal", icon: <LuPackage /> },
   professional: { label: "Stručne usluge", icon: <LuBriefcaseMedical /> },
   combination: { label: "Analize", icon: <LuFlaskConical /> },
+  bundle: { label: "Kombinacije stavki", icon: <LuBoxes /> },
   care: { label: "Nega", icon: <LuHeartHandshake /> },
   physio: { label: "Fizikalna terapija", icon: <LuActivity /> },
   extra: { label: "Dodatni troškovi", icon: <LuReceipt /> },
@@ -27,6 +28,7 @@ export type CategoryKey = keyof typeof CATEGORY_META | "other";
 // dodatni troškovi, pa perionica veša i higijenski paket
 export const CATEGORY_ORDER: CategoryKey[] = [
   "combination",
+  "bundle",
   "medicine",
   "medicineParenteral",
   "medicineOintment",
@@ -89,6 +91,13 @@ const priceText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2)
 export const itemNameParts = (item: SpecificationItem): { text: string; prices: string } => {
   if (item.category === "combination" && item.analyses?.length) {
     const names = item.analyses.map((a) => a.name.trim()).filter(Boolean).join("+");
+    const prices = item.analyses.map((a) => Number(a.price) || 0).filter((p) => p > 0).map(priceText).join("+");
+    const title = item.name?.trim();
+    return { text: `${title ? `${title} - ` : ""}${names}`, prices };
+  }
+  // Kombinacija stavki: "Previjanje - Brufen × 2 + Gaza × 3 + Prevoz = 30+150+1000"
+  if (item.category === "bundle" && item.analyses?.length) {
+    const names = item.analyses.map((a) => a.name.trim()).filter(Boolean).join(" + ");
     const prices = item.analyses.map((a) => Number(a.price) || 0).filter((p) => p > 0).map(priceText).join("+");
     const title = item.name?.trim();
     return { text: `${title ? `${title} - ` : ""}${names}`, prices };

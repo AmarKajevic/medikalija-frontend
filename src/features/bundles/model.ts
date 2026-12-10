@@ -4,7 +4,7 @@ import { refreshAfterSpecChange } from "@features/specification/lib/queries";
 import type { Specification } from "@features/specification/types/types";
 
 // Kombinacije stavki: admin unapred složi lekove, potrošni materijal, analize, stručne usluge i
-// druge troškove; uprava kombinaciju jednim klikom dodaje u specifikaciju (svaka stavka posebno,
+// druge troškove; uprava kombinaciju jednim klikom dodaje u specifikaciju (jedna stavka „A + B + C”,
 // lekovi i materijal prvo sa porodičnog stanja).
 
 export type BundleKind = "medicine" | "article" | "analysis" | "professional" | "extra";

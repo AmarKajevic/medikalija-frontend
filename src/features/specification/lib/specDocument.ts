@@ -149,6 +149,10 @@ export function todayLabel(d = new Date()): string {
 
 const fmt2 = new Intl.NumberFormat("sr-Latn-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Tekući račun za ispis: naziv banke i račun jedno pored drugog ("Banca Intesa 160-…") */
+export const accountLine = (facility: Partial<Facility>) =>
+  [facility.bankName, facility.bankAccount].map((s) => (s ?? "").trim()).filter(Boolean).join(" ");
+
 /** Vrednosti polja za zamenu ({korisnik}, {ukupnoRSD}...) — iste za PDF i pregled na mreži */
 export function fillVarsOf(doc: SpecDocument, period: string, facility: Partial<Facility>, link?: string): FillVars {
   return {
@@ -159,7 +163,7 @@ export function fillVarsOf(doc: SpecDocument, period: string, facility: Partial<
     totalRSD: `${fmt2.format(Number(doc.totalRSD) || 0)} RSD`,
     totalEUR: `${fmt2.format(Number(doc.totalEUR) || 0)} €`,
     facility: facility.name ?? "",
-    account: facility.bankAccount ?? "",
+    account: accountLine(facility),
     subtitle: facility.subtitle ?? "",
     address: facility.address ?? "",
     city: facility.city ?? "",

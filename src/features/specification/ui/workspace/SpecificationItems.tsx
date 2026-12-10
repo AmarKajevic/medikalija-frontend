@@ -16,6 +16,7 @@ const deleteHint = (item: SpecificationItem) => {
   if (item.category === "extra" || item.category === "care") return "Trošak će biti uklonjen iz specifikacije.";
   if (!tracked) return "Ovo je starija stavka: uklanja se samo trošak, stanje na lageru se NE vraća automatski.";
   if (item.category === "combination") return "Trošak i zapis o urađenim analizama biće uklonjeni.";
+  if (item.category === "bundle") return "Cela kombinacija biće uklonjena, a lekovi i materijal vraćeni na stanje (doma i porodično).";
   return "Trošak će biti uklonjen, a količina vraćena na stanje (doma i porodično).";
 };
 
@@ -126,8 +127,11 @@ export default function SpecificationItems({ specification: spec, patientId, rea
                       {item.category === "combination" && item.analyses?.length ? (
                         <OverflowText as="p" text={item.analyses.map((a) => a.name).join(", ")} className="text-xs text-gray-500 dark:text-gray-400" />
                       ) : null}
+                      {item.category === "bundle" && item.analyses?.length ? (
+                        <OverflowText as="p" lines={2} text={item.analyses.map((a) => a.name).join(" + ")} className="text-sm text-gray-500 dark:text-gray-400" />
+                      ) : null}
                     </div>
-                    {readOnly ? (
+                    {readOnly || item.category === "bundle" ? (
                       <span className="w-24 shrink-0 whitespace-nowrap text-right text-base tabular-nums text-gray-500 dark:text-gray-400">× {amountLabel(item)}</span>
                     ) : (
                     <button
@@ -144,6 +148,9 @@ export default function SpecificationItems({ specification: spec, patientId, rea
                     </span>
                     {!readOnly && (
                     <>
+                    {item.category === "bundle" ? (
+                      <span className="h-8 w-8 shrink-0" aria-hidden />
+                    ) : (
                     <button
                       type="button"
                       onClick={() => setEditing(item)}
@@ -152,6 +159,7 @@ export default function SpecificationItems({ specification: spec, patientId, rea
                     >
                       <LuPencil className="h-4 w-4" />
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setPending(item)}

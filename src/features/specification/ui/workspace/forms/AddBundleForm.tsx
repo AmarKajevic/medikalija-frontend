@@ -12,7 +12,7 @@ import { formatRSD } from "@shared/lib/format";
 import { matchesSearch } from "@shared/lib/search";
 import { bundleTotal, useBundleChoices, useBundles, useChargeBundle } from "@features/bundles/model";
 
-// Kombinacija stavki u specifikaciju: svaka stavka se dodaje posebno (lekovi i materijal prvo sa
+// Kombinacija stavki u specifikaciju: upisuje se kao jedna stavka „A + B + C” (lekovi i materijal prvo sa
 // porodičnog stanja). Ako nečega nema dovoljno, ništa se ne dodaje i piše šta nedostaje.
 export default function AddBundleForm({ patientId, specificationId }: { patientId: string; specificationId?: string }) {
   const searchId = useId();
@@ -63,7 +63,7 @@ export default function AddBundleForm({ patientId, specificationId }: { patientI
     <div className="space-y-3">
       <Input id={searchId} aria-label="Pretraži kombinacije" leading={<LuSearch className="h-4 w-4" />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pretraži po nazivu, leku ili materijalu..." />
       <p className="text-xs text-gray-500 dark:text-gray-400">
-        {q ? `Pronađeno ${list.length} od ${bundles.length}. ` : ""}Svaka stavka ide u specifikaciju posebno. Lekovi i materijal se prvo uzimaju sa porodičnog stanja korisnika.
+        {q ? `Pronađeno ${list.length} od ${bundles.length}. ` : ""}Kombinacija se upisuje kao jedna stavka (A + B + C). Lekovi i materijal se prvo uzimaju sa porodičnog stanja korisnika.
       </p>
       {list.length === 0 ? (
         <p className="rounded-lg bg-gray-50 px-3 py-4 text-center text-sm text-gray-500 dark:bg-white/5">Nema kombinacija za „{q}”.</p>
@@ -82,7 +82,7 @@ export default function AddBundleForm({ patientId, specificationId }: { patientI
                       <p className="text-sm font-semibold text-gray-900 dark:text-white">{b.name}</p>
                       {total !== null && <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{formatRSD(total)}</span>}
                     </div>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">{b.items.map((i) => (i.amount === 1 ? i.name : `${i.name} × ${String(i.amount).replace(".", ",")}`)).join(", ")}</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">{b.items.map((i) => (i.amount === 1 ? i.name : `${i.name} × ${String(i.amount).replace(".", ",")}`)).join(" + ")}</p>
                   </div>
                 </div>
                 <Button size="sm" className="mt-2 w-full" startIcon={<LuPlus className="h-4 w-4" />} loading={charge.isPending && charge.variables?.id === b._id} disabled={charge.isPending} onClick={() => add(b._id)}>
