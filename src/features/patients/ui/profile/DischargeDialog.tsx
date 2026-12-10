@@ -13,7 +13,7 @@ const todayKey = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export default function DischargeDialog({ open, onClose, patient }: { open: boolean; onClose: () => void; patient: Patient }) {
+export default function DischargeDialog({ open, onClose, patient }: { open: boolean; onClose: () => void; patient: Pick<Patient, "_id" | "name" | "lastName" | "admissionDate"> }) {
   const id = useId();
   const [date, setDate] = useState(todayKey);
   const { mutate, isPending } = useUpdateDischargeDate();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { LuCopy, LuEllipsis, LuExternalLink, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuCopy, LuEllipsis, LuExternalLink, LuLogOut, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { hasRole, paths, PATIENT_EDIT_ROLES, PATIENT_PURGE_ROLES, SOCIAL_WRITE_ROLES } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -19,6 +19,7 @@ import { useDeletePatient } from "@features/patients/hooks/useDeletePatient";
 import PurgePatientDialog from "@features/patients/ui/PurgePatientDialog";
 import RemoveDuplicatesDialog from "@features/patients/ui/RemoveDuplicatesDialog";
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
+import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
 import { pages } from "@app/routeLoaders";
 
 type PatientRow = {
@@ -66,6 +67,7 @@ export default function PatientsPage() {
   const [filter, setFilter] = useState<Filter>("active");
   const [toDelete, setToDelete] = useState<PatientRow | null>(null);
   const [toPurge, setToPurge] = useState<PatientRow | null>(null);
+  const [toDischarge, setToDischarge] = useState<PatientRow | null>(null);
 
   const addOpen = params.get("new") === "1";
   const setAddOpen = (open: boolean) => setParams(open ? { new: "1" } : {}, { replace: true });
@@ -160,6 +162,8 @@ export default function PatientsPage() {
             )}
             items={[
               { label: "Otvori profil", icon: <LuExternalLink />, to: paths.patient(p._id) },
+              // Otpust (datum otpusta) — isto kao na profilu korisnika
+              ...(canDelete && !p.dischargeDate ? [{ label: "Otpusti pacijenta", icon: <LuLogOut />, onClick: () => setToDischarge(p) }] : []),
               // Admin i socijalni radnik brišu trajno sa svim podacima (uz potvrdu); glavna sestra samo greškom unete, bez dokumentacije
               ...(canPurge
                 ? [{ label: "Trajno obriši korisnika", icon: <LuTrash2 />, danger: true, separated: true, onClick: () => setToPurge(p) }]
@@ -244,6 +248,7 @@ export default function PatientsPage() {
       )}
 
       {canAdd && <NewResidentDialog open={addOpen} onClose={() => setAddOpen(false)} />}
+      {canDelete && toDischarge && <DischargeDialog open onClose={() => setToDischarge(null)} patient={toDischarge} />}
       {canPurge && <PurgePatientDialog open={!!toPurge} onClose={() => setToPurge(null)} patient={toPurge} />}
 
       <ConfirmDialog

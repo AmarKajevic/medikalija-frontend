@@ -21,6 +21,7 @@ vi.mock("@features/patients/hooks/usePatients", async (orig) => ({
 }));
 vi.mock("@features/patients/hooks/useDeletePatient", () => ({ useDeletePatient: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("@features/social/ui/NewResidentDialog", () => ({ default: ({ open }: { open: boolean }) => (open ? <p>dijalog novi korisnik</p> : null) }));
+vi.mock("@features/patients/ui/profile/DischargeDialog", () => ({ default: ({ patient }: { patient: { name: string } }) => <p>otpust {patient.name}</p> }));
 vi.mock("@features/patients/ui/PurgePatientDialog", () => ({ default: ({ patient }: { patient: { name: string } | null }) => (patient ? <p>trajno brisanje {patient.name}</p> : null) }));
 
 import PatientsPage from "./PatientsPage";
@@ -85,5 +86,13 @@ describe("PatientsPage", () => {
     await user.click(screen.getByRole("button", { name: "Akcije za Milica Jovanović" }));
     expect(screen.queryByRole("menuitem", { name: /Obriši/ })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Otvori profil" })).toBeInTheDocument();
+  });
+
+  it("meni sa tri tačke: otpust pacijenta (samo za one na smeštaju)", async () => {
+    auth.user = { _id: "u", name: "Ana", lastName: "A", email: "", role: "social-worker" };
+    const { user } = renderWithProviders(<PatientsPage />);
+    await user.click(screen.getByRole("button", { name: "Akcije za Milica Jovanović" }));
+    await user.click(screen.getByRole("menuitem", { name: "Otpusti pacijenta" }));
+    expect(screen.getByText("otpust Milica")).toBeInTheDocument();
   });
 });

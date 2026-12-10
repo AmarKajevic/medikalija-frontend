@@ -11,6 +11,7 @@ import {
   LEGAL_CAPACITY_LABEL,
   MARITAL_LABEL,
   hasSpouse,
+  formatAmountText,
   SOCIAL_STATUS_LABEL,
   PatientBasics,
   SocialContact,
@@ -167,7 +168,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
             <Select {...text("pensionType")}>{options(SOCIAL_STATUS_LABEL)}</Select>
           </Item>
           <Item label="Redovna lična primanja:" htmlFor={f("incomeAmount")}>
-            <Input {...text("incomeAmount")} inputMode="decimal" maxLength={60} placeholder="iznos, npr. 38.500 dinara" />
+            <Input {...text("incomeAmount")} onChange={(e) => onProfile({ incomeAmount: formatAmountText(e.target.value) })} inputMode="decimal" maxLength={60} placeholder="iznos, npr. 38.500 dinara" />
           </Item>
         </div>
         <Item label="11. Zdravstveno osiguranje-osnov:" htmlFor={f("insuranceBasis")}>

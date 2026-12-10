@@ -246,6 +246,13 @@ export const APPLICANT_LABEL: Record<string, string> = {
 /** Zahtev podnosi sam korisnik (i "u dogovoru sa srodnikom"): dokumenta koriste njegove podatke */
 /** Neoženjen/neudata, razveden i udovac/udovica nemaju bračnog druga (pitanja o njemu se ne prikazuju) */
 export const hasSpouse = (maritalStatus?: string | null) => !["single", "divorced", "widowed"].includes(maritalStatus ?? "");
+/** Iznos sa tačkom na hiljade dok se kuca: "112000" → "112.000", "38500 dinara" → "38.500 dinara" (decimale posle zareza ostaju) */
+export function formatAmountText(value: string): string {
+  return value.replace(/\d[\d.]*/, (num) => {
+    const digits = num.replace(/\./g, "");
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  });
+}
 export const applicantIsSelf = (kind?: string | null) => kind === "self" || kind === "self_relative";
 export const OBLIGOR_LABEL: Record<ObligorSource, string> = { "": "Isti kao podnosilac zahteva", other: "Drugo lice (upisati podatke)", none: "Nema obveznika — korisnik potpisuje sam" };
 /** Ugovor čl. 2 */
