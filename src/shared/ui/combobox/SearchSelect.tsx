@@ -4,6 +4,7 @@ import { inputClass } from "@shared/ui/form/Field";
 import { matchesSearch, searchRank } from "@shared/lib/search";
 import { transliterate } from "@shared/lib/script";
 import { useScript } from "@shared/lib/scriptContext";
+import { useTextOverflows } from "@shared/ui/form/useTextOverflows";
 
 export interface SearchOption {
   value: string;
@@ -44,6 +45,8 @@ export default function SearchSelect({ id, value, onChange, options, placeholder
   // Izabrana stavka se u polju prikazuje u izabranom pismu (vrednost polja se ne preslovljava sama)
   const { script } = useScript();
   const selectedLabel = selected ? transliterate(selected.label, script) : "";
+  // Dug naziv ne staje u polje: ceo se ispisuje ispod polja
+  const fullName = useTextOverflows(inputRef, open ? undefined : selectedLabel);
 
   const filtered = useMemo(() => {
     const q = query.trim();
@@ -146,6 +149,7 @@ export default function SearchSelect({ id, value, onChange, options, placeholder
         )}
         <LuChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
       </div>
+      {fullName && <p className="mt-1 break-words text-sm leading-snug text-gray-700 dark:text-gray-300">{selectedLabel}</p>}
 
       {open && !disabled && (
         <ul
@@ -171,8 +175,8 @@ export default function SearchSelect({ id, value, onChange, options, placeholder
               >
                 {o.icon}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-gray-900 dark:text-white/90">{o.label}</span>
-                  {o.description && <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{o.description}</span>}
+                  <span className="block break-words leading-snug text-gray-900 dark:text-white/90">{o.label}</span>
+                  {o.description && <span className="block break-words text-xs text-gray-500 dark:text-gray-400">{o.description}</span>}
                 </span>
                 {o.value === value && <LuCheck className="h-4 w-4 shrink-0 text-brand-600" />}
               </li>
