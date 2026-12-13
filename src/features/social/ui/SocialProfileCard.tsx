@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { LuFilePen, LuHeartPulse, LuHistory, LuHouse, LuIdCard, LuPencil, LuPhone, LuScale, LuTreePine, LuUser } from "react-icons/lu";
+import { LuFilePen, LuHeartPulse, LuHistory, LuHouse, LuIdCard, LuPencil, LuPhone, LuTreePine, LuUser } from "react-icons/lu";
 import { ACCENTS, type Accent } from "@shared/ui/accent";
 import { Card, CardBody, CardHeader } from "@shared/ui/card/Card";
 import Button from "@shared/ui/button/Button";
@@ -73,7 +73,6 @@ const SECTIONS: Record<string, { title: string; groups: FieldGroup[] }> = {
   origin: { title: "Poreklo i porodično stanje", groups: ["origin"] },
   admission: { title: "Prijem", groups: ["admission", "obligor", "contract", "end"] },
   placement: { title: "Smeštaj i prihodi", groups: ["placement", "staff"] },
-  legal: { title: "Pravni status", groups: ["legal"] },
   contacts: { title: "Porodica i kontakti", groups: ["contacts"] },
 };
 type SectionKey = keyof typeof SECTIONS;
@@ -236,6 +235,14 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Osnov zdravstvenog osiguranja">{p?.insuranceBasis}</Item>
               <Item label="Imovina">{p?.property}</Item>
               <Item label="Telefon / e-pošta">{[p?.phone, p?.email].filter(Boolean).join(" · ")}</Item>
+              <Item label="Poslovna sposobnost">{LEGAL_CAPACITY_LABEL[p?.legalCapacity ?? ""]}</Item>
+              {p?.guardian?.name && (
+                <>
+                  <Item label="Staratelj">{[p.guardian.name, p.guardian.relation, p.guardian.phone].filter(Boolean).join(" · ")}</Item>
+                  <Item label="Rešenje o starateljstvu">{[p.guardian.decisionNumber, formatDay(p.guardian.decisionDate), p.guardian.authority].filter(Boolean).join(" · ")}</Item>
+                </>
+              )}
+              <Item label="Osoba od poverenja">{[p?.trustedPerson?.name, p?.trustedPerson?.relation, p?.trustedPerson?.phone].filter(Boolean).join(" · ")}</Item>
             </Section>
 
             <Section title="Prijem" icon={<LuFilePen className="h-4 w-4" />} accent="orange" onEdit={edit("admission")}>
@@ -281,17 +288,6 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               <Item label="Plaća smeštaj">{payerLabel(p?.payer)}</Item>
               <Item label="Stepen podrške">{level ? <span title={level.hint}>{level.label}</span> : "nije procenjen"}</Item>
               <Item label="Zaduženi zaposleni iz delokruga svog rada">{p?.assignedStaff ? `${p.assignedStaff.name} ${p.assignedStaff.lastName} · ${roleLabel(p.assignedStaff.role)}` : ""}</Item>
-            </Section>
-
-            <Section title="Pravni status" icon={<LuScale className="h-4 w-4" />} accent="vermillion" onEdit={edit("legal")}>
-              <Item label="Poslovna sposobnost">{LEGAL_CAPACITY_LABEL[p?.legalCapacity ?? ""]}</Item>
-              {p?.guardian?.name && (
-                <>
-                  <Item label="Staratelj">{[p.guardian.name, p.guardian.relation, p.guardian.phone].filter(Boolean).join(" · ")}</Item>
-                  <Item label="Rešenje o starateljstvu">{[p.guardian.decisionNumber, formatDay(p.guardian.decisionDate), p.guardian.authority].filter(Boolean).join(" · ")}</Item>
-                </>
-              )}
-              <Item label="Osoba od poverenja">{[p?.trustedPerson?.name, p?.trustedPerson?.relation, p?.trustedPerson?.phone].filter(Boolean).join(" · ")}</Item>
             </Section>
 
             <Section title="Porodica i kontakti" icon={<LuPhone className="h-4 w-4" />} accent="sky" onEdit={edit("contacts")} list>

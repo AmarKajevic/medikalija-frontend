@@ -255,3 +255,45 @@ kbd {
 .nav-icon-red-blue svg {
   stroke: url(#nav-red-blue);
 }
+
+/* Pomoćnik "Pomoć": 3D sestra (HelpMascot.tsx) stoji na mekom zelenom krugu */
+.help-mascot-stage {
+  display: inline-block;
+  background: radial-gradient(circle at 50% 45%, rgb(56 131 63 / 0.16), rgb(56 131 63 / 0.05) 62%, transparent 72%);
+}
+.help-mascot-fallback {
+  animation: help-mascot-bob 3s ease-in-out infinite;
+}
+@keyframes help-mascot-bob {
+  50% { transform: translateY(-3px); }
+}
+/* Panel klizi sa desne strane; poruke i redovi odgovora se pojavljuju jedan za drugim */
+.help-panel-in {
+  animation: help-panel-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes help-panel-in {
+  from { transform: translateX(24px); opacity: 0; }
+}
+.help-rise {
+  animation: help-rise 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes help-rise {
+  from { transform: translateY(8px); opacity: 0; }
+}
+.help-dots span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: help-dot 1.2s ease-in-out infinite;
+}
+.help-dots span:nth-child(2) { animation-delay: 0.15s; }
+.help-dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes help-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .help-mascot-fallback, .help-panel-in, .help-rise, .help-dots span { animation: none; }
+}

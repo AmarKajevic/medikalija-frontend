@@ -36,7 +36,7 @@ import PayerSelect from "./PayerSelect";
 /** Kartice unosa: osnovni, detaljni i socijalno-zdravstveni podaci (obrazac 4) */
 export type FormMode = "basic" | "detailed" | "social";
 /** Odeljci detaljnog unosa — izmena jednog odeljka kartona prikazuje samo njegova polja */
-export type FieldGroup = "basic" | "personal" | "placement" | "origin" | "admission" | "obligor" | "contract" | "end" | "legal" | "contacts" | "staff";
+export type FieldGroup = "basic" | "personal" | "placement" | "origin" | "admission" | "obligor" | "contract" | "end" | "contacts" | "staff";
 
 interface Props {
   mode: FormMode;
@@ -290,6 +290,8 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               <Field label="Prezime i ime oca" htmlFor={f("fatherName")}>
                 <Input {...text("fatherName")} />
               </Field>
+              {/* Desno od oca je prazno: majka i njeno devojačko prezime idu zajedno u sledeći red */}
+              <div className="hidden sm:block" aria-hidden="true" />
               <Field label="Prezime i ime majke" htmlFor={f("motherName")}>
                 <Input {...text("motherName")} />
               </Field>
@@ -319,6 +321,44 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             <Field label="Podaci o imovini koju poseduje" htmlFor={f("property")}>
               <Input {...text("property")} placeholder="npr. Rešeno stambeno pitanje." />
             </Field>
+            {/* Pravni status (poslovna sposobnost, staratelj, osoba od poverenja) je deo porodičnog stanja */}
+            <Field label="Poslovna sposobnost" htmlFor={f("legalCapacity")}>
+              <Select {...text("legalCapacity")}>{options(LEGAL_CAPACITY_LABEL)}</Select>
+            </Field>
+            {needsGuardian && (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Staratelj" htmlFor={f("g-name")}>
+                  <Input id={f("g-name")} value={profile.guardian.name} onChange={(e) => onProfile({ guardian: { ...profile.guardian, name: e.target.value } })} />
+                </Field>
+                <Field label="Odnos sa korisnikom" htmlFor={f("g-relation")}>
+                  <Input id={f("g-relation")} value={profile.guardian.relation} onChange={(e) => onProfile({ guardian: { ...profile.guardian, relation: e.target.value } })} placeholder="npr. sin, CSR" />
+                </Field>
+                <Field label="Telefon staratelja" htmlFor={f("g-phone")}>
+                  <Input id={f("g-phone")} value={profile.guardian.phone} onChange={(e) => onProfile({ guardian: { ...profile.guardian, phone: e.target.value } })} />
+                </Field>
+                <Field label="Organ starateljstva" htmlFor={f("g-authority")}>
+                  <Input id={f("g-authority")} value={profile.guardian.authority} onChange={(e) => onProfile({ guardian: { ...profile.guardian, authority: e.target.value } })} />
+                </Field>
+                <Field label="Broj rešenja" htmlFor={f("g-number")}>
+                  <Input id={f("g-number")} value={profile.guardian.decisionNumber} onChange={(e) => onProfile({ guardian: { ...profile.guardian, decisionNumber: e.target.value } })} />
+                </Field>
+                <Field label="Datum rešenja" htmlFor={f("g-date")}>
+                  <DateInput id={f("g-date")} value={profile.guardian.decisionDate ?? ""} onChange={(v) => onProfile({ guardian: { ...profile.guardian, decisionDate: v || null } })} fromYear={1990} />
+                </Field>
+              </div>
+            )}
+            <p className="text-xs text-gray-500 dark:text-gray-400">Osoba od poverenja (čl. 10a) — korisnik je sam bira za procenu, plan i ugovor, i može da je promeni.</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Osoba od poverenja" htmlFor={f("t-name")}>
+                <Input id={f("t-name")} value={profile.trustedPerson.name} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, name: e.target.value } })} />
+              </Field>
+              <Field label="Odnos" htmlFor={f("t-relation")}>
+                <Input id={f("t-relation")} value={profile.trustedPerson.relation} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, relation: e.target.value } })} />
+              </Field>
+              <Field label="Telefon" htmlFor={f("t-phone")}>
+                <Input id={f("t-phone")} value={profile.trustedPerson.phone} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, phone: e.target.value } })} />
+              </Field>
+            </div>
           </Group>
 
           <Group visible={show("admission")} title="Prijem i podnosilac zahteva" hint="Podnosilac potpisuje zahtev, izjave i ugovor (kao obveznik). Kad zahtev podnosi sam korisnik, koriste se njegovi podaci.">
@@ -488,46 +528,6 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 ))}
               </Select>
             </Field>
-          </Group>
-
-          <Group visible={show("legal")} title="Pravni status">
-            <Field label="Poslovna sposobnost" htmlFor={f("legalCapacity")}>
-              <Select {...text("legalCapacity")}>{options(LEGAL_CAPACITY_LABEL)}</Select>
-            </Field>
-            {needsGuardian && (
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Staratelj" htmlFor={f("g-name")}>
-                  <Input id={f("g-name")} value={profile.guardian.name} onChange={(e) => onProfile({ guardian: { ...profile.guardian, name: e.target.value } })} />
-                </Field>
-                <Field label="Odnos sa korisnikom" htmlFor={f("g-relation")}>
-                  <Input id={f("g-relation")} value={profile.guardian.relation} onChange={(e) => onProfile({ guardian: { ...profile.guardian, relation: e.target.value } })} placeholder="npr. sin, CSR" />
-                </Field>
-                <Field label="Telefon staratelja" htmlFor={f("g-phone")}>
-                  <Input id={f("g-phone")} value={profile.guardian.phone} onChange={(e) => onProfile({ guardian: { ...profile.guardian, phone: e.target.value } })} />
-                </Field>
-                <Field label="Organ starateljstva" htmlFor={f("g-authority")}>
-                  <Input id={f("g-authority")} value={profile.guardian.authority} onChange={(e) => onProfile({ guardian: { ...profile.guardian, authority: e.target.value } })} />
-                </Field>
-                <Field label="Broj rešenja" htmlFor={f("g-number")}>
-                  <Input id={f("g-number")} value={profile.guardian.decisionNumber} onChange={(e) => onProfile({ guardian: { ...profile.guardian, decisionNumber: e.target.value } })} />
-                </Field>
-                <Field label="Datum rešenja" htmlFor={f("g-date")}>
-                  <DateInput id={f("g-date")} value={profile.guardian.decisionDate ?? ""} onChange={(v) => onProfile({ guardian: { ...profile.guardian, decisionDate: v || null } })} fromYear={1990} />
-                </Field>
-              </div>
-            )}
-            <p className="text-xs text-gray-500 dark:text-gray-400">Osoba od poverenja (čl. 10a) — korisnik je sam bira za procenu, plan i ugovor, i može da je promeni.</p>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Osoba od poverenja" htmlFor={f("t-name")}>
-                <Input id={f("t-name")} value={profile.trustedPerson.name} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, name: e.target.value } })} />
-              </Field>
-              <Field label="Odnos" htmlFor={f("t-relation")}>
-                <Input id={f("t-relation")} value={profile.trustedPerson.relation} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, relation: e.target.value } })} />
-              </Field>
-              <Field label="Telefon" htmlFor={f("t-phone")}>
-                <Input id={f("t-phone")} value={profile.trustedPerson.phone} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, phone: e.target.value } })} />
-              </Field>
-            </div>
           </Group>
 
           <Group visible={show("contacts")} title="Porodica i kontakti" hint="Prvi hitni kontakt postaje „kontakt osoba“ korisnika i vidi se svuda u aplikaciji.">
