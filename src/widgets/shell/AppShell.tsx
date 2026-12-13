@@ -5,6 +5,7 @@ import Sidebar from "./Sidebar";
 import GlobalSearch from "./GlobalSearch";
 import { NotificationsMenu, UserMenu } from "./TopbarMenus";
 import BrandMark from "./BrandMark";
+import HelpAssistant from "@features/help/HelpAssistant";
 import IdleLogout from "@features/auth/ui/IdleLogout";
 import { SpecificationDockProvider } from "@features/specification/ui/dock/SpecificationDock";
 import { useAuth } from "@app/providers/AuthContext";
@@ -78,6 +79,7 @@ export default function AppShell() {
             <GlobalSearch />
           </div>
           <div className="flex items-center gap-1">
+            <HelpAssistant />
             <NotificationsMenu />
             <UserMenu />
           </div>

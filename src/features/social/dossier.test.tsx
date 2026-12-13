@@ -113,9 +113,18 @@ describe("podaci korisnika", () => {
 
 describe("karton po odeljcima", () => {
   it("izmena jednog odeljka prikazuje samo njegova polja, bez kartica", () => {
-    renderWithProviders(<SocialProfileDialog open onClose={vi.fn()} patient={patient} profile={null} section={{ title: "Pravni status", groups: ["legal"] }} />);
-    expect(screen.getByRole("dialog", { name: "Izmena: Pravni status" })).toBeInTheDocument();
-    expect(screen.getByText("Pravni status", { selector: "legend" })).toBeInTheDocument();
+    renderWithProviders(<SocialProfileDialog open onClose={vi.fn()} patient={patient} profile={null} section={{ title: "Poreklo i porodično stanje", groups: ["origin"] }} />);
+    expect(screen.getByRole("dialog", { name: "Izmena: Poreklo i porodično stanje" })).toBeInTheDocument();
+    expect(screen.getByText("Poreklo i porodično stanje", { selector: "legend" })).toBeInTheDocument();
+    // Pravni status je deo porodičnog stanja: njegova polja su tu, bez posebnog naslova
+    expect(screen.getByLabelText("Poslovna sposobnost")).toBeInTheDocument();
+    expect(screen.getByLabelText("Osoba od poverenja")).toBeInTheDocument();
+    expect(screen.queryByText("Pravni status", { selector: "legend" })).not.toBeInTheDocument();
+    // Redosled: otac (desno prazno), pa majka i devojačko prezime majke u istom redu
+    const labels = [...document.querySelectorAll("label")].map((l) => l.textContent?.trim());
+    const at = (t: string) => labels.indexOf(t);
+    expect(at("Prezime i ime oca")).toBeLessThan(at("Prezime i ime majke"));
+    expect(at("Devojačko prezime majke")).toBe(at("Prezime i ime majke") + 1);
     expect(screen.queryByText("Osnovni podaci", { selector: "legend" })).not.toBeInTheDocument();
     expect(screen.queryByText("Porodica i kontakti", { selector: "legend" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Detaljni podaci" })).not.toBeInTheDocument();
@@ -125,7 +134,7 @@ describe("karton po odeljcima", () => {
     api.get.mockResolvedValue({ data: { patient, profile: null } });
     const { default: SocialProfileCard } = await import("./ui/SocialProfileCard");
     const { user } = renderWithProviders(<SocialProfileCard patientId="p1" canWrite />);
-    for (const title of ["Lični podaci", "Poreklo i porodično stanje", "Prijem", "Smeštaj i prihodi", "Pravni status", "Porodica i kontakti"]) {
+    for (const title of ["Lični podaci", "Poreklo i porodično stanje", "Prijem", "Smeštaj i prihodi", "Porodica i kontakti"]) {
       expect(await screen.findByRole("button", { name: `Izmeni: ${title}` })).toBeInTheDocument();
     }
     await user.click(screen.getByRole("button", { name: "Izmeni: Porodica i kontakti" }));
