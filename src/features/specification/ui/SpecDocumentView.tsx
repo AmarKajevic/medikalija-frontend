@@ -3,7 +3,9 @@ import { formatEUR, formatQty, formatRSD } from "@shared/lib/format";
 import QrCode from "@shared/ui/QrCode";
 import type { Facility } from "@entities/facility/facility";
 import {
+  DEFAULT_QR,
   DEFAULT_STYLE,
+  withPaymentQr,
   fillTitle,
   columnRows,
   isCustomKey,
@@ -17,6 +19,7 @@ import type { DropSide } from "@entities/spec-template/layoutOps";
 import {
   fillVarsOf,
   groupItems,
+  paymentQrOf,
   specModel,
   type MoneyRow,
   type SpecDocItem,
@@ -58,7 +61,7 @@ interface Props {
   doc: SpecDocument;
   template: SpecTemplate;
   facility: Facility;
-  /** Link za QR kod pregleda (na javnoj stranici se ne prikazuje) */
+  /** Link za pregled na mreži (polje {link} u tekstu) */
   linkUrl?: string;
   edit?: SpecEditApi;
   /** Javna stranica: na telefonu delovi jedan ispod drugog, bez QR koda za pregled */
@@ -102,12 +105,13 @@ function DropMark({ side }: { side: DropSide | null }) {
 
 export default function SpecDocumentView({
   doc,
-  template: t,
+  template,
   facility,
   linkUrl,
   edit,
   publicView,
 }: Props) {
+  const t = withPaymentQr(template);
   const style = { ...DEFAULT_STYLE, ...t.style };
   const accent = t.accentColor;
   const px = t.fontSize * 1.333; // pt → px
@@ -589,9 +593,12 @@ export default function SpecDocumentView({
     );
   };
 
-  // QR kod: otvara stranicu za pregled (na samoj stranici za pregled se ne prikazuje)
+  // QR kod za plaćanje (NBS IPS). Na stranici za pregled je već u delu "Plati", pa se ovde ne prikazuje.
+  // Bez ispravnog računa ili iznosa nema koda; u uređivaču šablona tada stoji napomena.
+  const ips = paymentQrOf(doc, facility, { ...DEFAULT_QR, ...t.qr }, m.period);
   const QrBlock = ({ s }: { s: SpecSection }) => {
     if (publicView) return null;
+    if (!ips.ok && !edit) return null;
     const lines = linesOf(s);
     const codeAt = lines.findIndex((l) => l.kind === "code");
     const code = lines[codeAt];
@@ -602,11 +609,13 @@ export default function SpecDocumentView({
     const codeNode = code && code.kind === "code" && (
       <div key="code" {...partProps(s.key, code.key, "tb", "inline-block")}>
         <DropMark side={edit?.dropSide(`part:${s.key}`, code.key) ?? null} />
-        <QrCode
-          value={linkUrl || `${window.location.origin}/s/primer`}
-          size={size}
-          label="QR kod za pregled specifikacije"
-        />
+        {ips.ok ? (
+          <QrCode value={ips.text} size={size} label="QR kod za plaćanje" />
+        ) : (
+          <div className="rounded border border-dashed border-amber-400 p-2 text-xs text-amber-700" style={{ width: size * 1.6 }}>
+            QR kod za plaćanje: {ips.reason}
+          </div>
+        )}
       </div>
     );
     const text = lines.filter((l) => l.kind === "text");

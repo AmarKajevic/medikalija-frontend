@@ -90,6 +90,7 @@ describe("PDF specifikacije po šablonu", () => {
     note: "Napomena uprave",
     facility: { name: "Test dom", bankAccount: "160-123-45", logo: "" } as never,
   };
+  const payFacility = { name: "Dom Sunce", city: "Novi Sad", bankAccount: "845-404849-87", logo: "" } as never;
   const qrOf = (node: unknown): string[] =>
     node == null || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(qrOf) : Object.entries(node as Record<string, unknown>).flatMap(([k, v]) => (k === "qr" && typeof v === "string" ? [v] : qrOf(v)));
 
@@ -116,12 +117,16 @@ describe("PDF specifikacije po šablonu", () => {
     expect(t).toContain("Nije u sistemu PDV-a.");
   });
 
-  it("QR kod sa linkom samo kad postoji link; stavke po grupama", async () => {
+  it("QR kod za plaćanje (NBS IPS) samo kad je račun ustanove ispravan, nikad link za pregled; stavke po grupama", async () => {
     const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
     const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
-    expect(qrOf(buildSpecificationDoc(base).content)).toEqual([]);
-    const doc = buildSpecificationDoc({ ...base, shareUrl: "https://dom.test/s/abc", template: { ...DEFAULT_SPEC_TEMPLATE, groupItems: true } });
-    expect(qrOf(doc.content)).toEqual(["https://dom.test/s/abc"]);
+    // Neispravan račun: nema koda (ni sa linkom za pregled)
+    expect(qrOf(buildSpecificationDoc({ ...base, shareUrl: "https://dom.test/s/abc" }).content)).toEqual([]);
+    const doc = buildSpecificationDoc({ ...base, facility: payFacility, shareUrl: "https://dom.test/s/abc", template: { ...DEFAULT_SPEC_TEMPLATE, groupItems: true } });
+    const [code, ...rest] = qrOf(doc.content);
+    expect(rest).toEqual([]);
+    expect(code).toMatch(/^K:PR\|V:01\|C:1\|R:845000000040484987\|N:Dom Sunce\r\nNovi Sad\|I:RSD450,00\|SF:221\|S:Smeštaj Milica Jovanović$/);
+    expect(texts(doc.content).join(" ")).not.toContain("https://dom.test/s/abc");
     const t = texts(doc.content);
     // Grupe redom kako dolaze, stavke ispod svoje grupe
     expect(t.indexOf("Lekovi — tablete, kapsule")).toBeLessThan(t.indexOf("Andol"));
@@ -143,13 +148,14 @@ describe("PDF specifikacije po šablonu", () => {
         { key: "totals" as const, enabled: true, title: "Obračun", width: "full" as const, align: "left" as const },
       ],
     };
-    const doc = buildSpecificationDoc({ ...base, shareUrl: "https://dom.test/s/abc", template });
+    const doc = buildSpecificationDoc({ ...base, facility: payFacility, template });
     const content = doc.content as Array<{ columns?: Array<{ width: number | string; stack?: unknown[] }> }>;
     // Prvi red: zaglavlje i tekst po pola; drugi: prazno, QR i slobodno mesto desno
     expect(content[0]!.columns!.map((c) => c.width)).toEqual([249, 249]);
     expect(content[1]!.columns).toHaveLength(3);
     expect(content[1]!.columns![2]!.width).toBe("*");
-    expect(qrOf(content[1])).toEqual(["https://dom.test/s/abc"]);
+    expect(qrOf(content[1])).toHaveLength(1);
+    expect(qrOf(content[1])[0]).toMatch(/^K:PR\|/);
     const t = texts(doc.content);
     expect(t).toContain("RAČUN ZA MILICA JOVANOVIĆ");
     expect(t).toContain("Ukupno: 450,00 RSD");
@@ -203,13 +209,39 @@ describe("PDF specifikacije po šablonu", () => {
     expect(JSON.stringify(buildSpecificationDoc({ ...base, template: hidden }, logo).content)).not.toContain(logo);
   });
 
-  it("jedan QR kod (link za pregled, i sa dugmetom Plati); veliki okvir sa iznosom; traka na vrhu strane", async () => {
+  it("sačuvan šablon sa starim QR kodom za pregled: novi naslov i tekst, adresa linka se ne štampa", async () => {
+    const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
+    const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
+    const old = { size: "small" as const, bold: false, italic: false, color: "default" as const, inline: false, enabled: true };
+    const template = {
+      ...DEFAULT_SPEC_TEMPLATE,
+      sections: [
+        {
+          key: "qr" as const, enabled: true, title: "Pregled na mreži", width: "full" as const, align: "left" as const,
+          parts: [
+            { ...old, key: "code", text: "", size: "normal" as const },
+            { ...old, key: "caption", text: "Skenirajte kod telefonom: vidite specifikaciju i možete odmah da platite." },
+            { ...old, key: "url", text: "{link}" },
+          ],
+        },
+      ],
+    };
+    const doc = buildSpecificationDoc({ ...base, facility: payFacility, template, shareUrl: "https://dom.test/s/abc" });
+    const t = texts(doc.content).join(" ");
+    expect(t).toContain("Plaćanje QR kodom");
+    expect(t).toContain("aplikaciji svoje banke");
+    expect(t).not.toContain("Pregled na mreži");
+    expect(t).not.toContain("https://dom.test/s/abc");
+    expect(qrOf(doc.content)[0]).toMatch(/^K:PR\|/);
+  });
+
+  it("jedan QR kod (za plaćanje, i sa dugmetom Plati); veliki okvir sa iznosom; traka na vrhu strane", async () => {
     const { buildSpecificationDoc } = await import("./generateSpecificationPDF");
     const { DEFAULT_SPEC_TEMPLATE } = await import("@entities/spec-template/specTemplate");
     const template = { ...DEFAULT_SPEC_TEMPLATE, style: { ...DEFAULT_SPEC_TEMPLATE.style, total: "callout" as const, stripe: true }, qr: { pay: true, paymentCode: "221", purpose: "Smeštaj {korisnik}" } };
-    const facility = { name: "Dom Sunce", city: "Novi Sad", bankAccount: "845-404849-87", logo: "" } as never;
-    const doc = buildSpecificationDoc({ ...base, facility, template, shareUrl: "https://dom.test/s/abc" });
-    expect(qrOf(doc.content)).toEqual(["https://dom.test/s/abc"]);
+    const doc = buildSpecificationDoc({ ...base, facility: payFacility, template, shareUrl: "https://dom.test/s/abc" });
+    expect(qrOf(doc.content)).toHaveLength(1);
+    expect(qrOf(doc.content)[0]).toContain("|SF:221|");
     const t = texts(doc.content);
     expect(t).not.toContain("NBS IPS QR");
     expect(t).toContain("ZA UPLATU");

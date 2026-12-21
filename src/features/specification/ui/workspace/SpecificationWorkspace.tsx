@@ -11,7 +11,7 @@ import { Specification } from "@features/specification/types/types";
 import { amountLabel, CATEGORY_META, categoryOf, itemNameParts, sortSpecItems, type CategoryKey } from "@features/specification/lib/items";
 import type { SpecDocument } from "@features/specification/lib/specDocument";
 import { createShareLink } from "@features/specification/lib/share";
-import { isSectionOn, useSpecTemplate } from "@entities/spec-template/specTemplate";
+import { useSpecTemplate } from "@entities/spec-template/specTemplate";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager } from "@app/paths";
 import SpecPaymentStatus from "./SpecPaymentStatus";
@@ -123,33 +123,21 @@ export default function SpecificationWorkspace({ specification: spec, patientId,
     template,
   });
 
-  // Link za QR kod; bez njega (greška, bez prava) PDF ide bez QR koda
-  const shareFor = async (doc: SpecDocument, required = false) => {
-    if (!canShare || (!required && !isSectionOn(template, "qr"))) return null;
-    try {
-      return await createShareLink(spec._id, doc);
-    } catch (err) {
-      if (required) throw err;
-      notify.error(err, "Link za QR kod nije napravljen — PDF je bez QR koda.");
-      return null;
-    }
-  };
-
-  // pdfmake sa fontovima je ~1 MB — učitava se tek kad korisnik zatraži PDF
+  // pdfmake sa fontovima je ~1 MB — učitava se tek kad korisnik zatraži PDF.
+  // QR kod na PDF-u je za plaćanje (pravi se iz podataka), pa za PDF i štampu ne treba link za pregled.
   const exportPdf = async (mode: "download" | "print" | "preview") => {
     const { generateSpecificationPDF } = await import("@features/specification/lib/generateSpecificationPDF");
-    const doc = buildDocument();
-    const share = await shareFor(doc);
-    return generateSpecificationPDF({ ...doc, mode, shareUrl: share?.url });
+    return generateSpecificationPDF({ ...buildDocument(), mode });
   };
 
-  // Za mejl: link je obavezan (ide i u mejl), a PDF sa QR kodom ako je QR uključen u šablonu
+  // Za mejl: link za pregled ide u sam mejl
   const prepareEmail = async () => {
     if (billing.dirty && !(await billing.saveBilling())) throw new Error("Obračun nije sačuvan.");
     const { generateSpecificationPDF, specFileName } = await import("@features/specification/lib/generateSpecificationPDF");
     const doc = buildDocument();
-    const share = (await shareFor(doc, true))!;
-    const pdf = await generateSpecificationPDF({ ...doc, mode: "base64", shareUrl: isSectionOn(template, "qr") ? share.url : undefined });
+    if (!canShare) throw new Error("Nemate pravo da šaljete specifikaciju mejlom.");
+    const share = await createShareLink(spec._id, doc);
+    const pdf = await generateSpecificationPDF({ ...doc, mode: "base64", shareUrl: share.url });
     return { pdf: pdf ?? "", fileName: specFileName(patientName, spec.startDate, spec.endDate), shareId: share.id };
   };
   // Pregled, PDF i štampa idu sa sačuvanim dugom/smeštajem — nesačuvano se čuva usput

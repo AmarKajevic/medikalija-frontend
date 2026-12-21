@@ -13,8 +13,10 @@ import { formatDay } from "@shared/lib/calendarDay";
 import { inScript } from "@shared/lib/pdfScript";
 import { DEFAULT_FACILITY } from "@entities/facility/facility";
 import {
+  DEFAULT_QR,
   DEFAULT_SPEC_TEMPLATE,
   DEFAULT_STYLE,
+  withPaymentQr,
   WIDTH_FRACTION,
   fillTitle,
   columnRows,
@@ -25,7 +27,7 @@ import {
 } from "@entities/spec-template/specTemplate";
 import { partGroupOf, type PartColor, type PartSize, type SpecPart } from "@entities/spec-template/parts";
 import { itemsTotalPart, orWord, resolveColumns, resolveLines, resolveRows, type ResolvedColumn, type ResolvedLine } from "./specParts";
-import { accountLine, fillVarsOf, groupItems, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
+import { accountLine, fillVarsOf, groupItems, paymentQrOf, specModel, type MoneyRow, type SpecDocItem, type SpecDocument } from "./specDocument";
 
 export type { SpecDocument } from "./specDocument";
 
@@ -36,7 +38,7 @@ const qtyFmt = new Intl.NumberFormat("sr-Latn-RS", { maximumFractionDigits: 2 })
 (pdfMake as unknown as { vfs: unknown }).vfs = vfsFonts;
 
 export interface GeneratePDFParams extends SpecDocument {
-  /** Link za pregled na mreži: crta se kao QR kod (deo "QR kod" u šablonu) */
+  /** Link za pregled na mreži (polje {link} u tekstu; QR kod je za plaćanje) */
   shareUrl?: string;
   /**
    * "download" preuzima, "print" otvara štampu, "preview" vraća adresu PDF-a (blob:) za pregled,
@@ -54,7 +56,7 @@ const COLUMN_GAP = 16;
 
 /** Definicija PDF dokumenta (bez učitavanja slika) — odvojeno radi testova i pregleda */
 export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""): TDocumentDefinitions {
-  const t = params.template ?? DEFAULT_SPEC_TEMPLATE;
+  const t = withPaymentQr(params.template ?? DEFAULT_SPEC_TEMPLATE);
   const style = { ...DEFAULT_STYLE, ...t.style };
   const facility = { ...DEFAULT_FACILITY, ...params.facility };
   const m = specModel(params);
@@ -322,13 +324,15 @@ export function buildSpecificationDoc(params: GeneratePDFParams, logoBase64 = ""
       if (!lines.length) return [];
       return [{ stack: [...titled(s, w, [0, 0, 0, 3]), ...lines], alignment: s.align, margin: [0, 4, 0, 12] }];
     },
+    // NBS IPS QR za plaćanje; bez ispravnog računa ustanove ili iznosa deo se ne štampa
     qr: (s, w) => {
-      if (!params.shareUrl) return [];
+      const ips = paymentQrOf(params, facility, { ...DEFAULT_QR, ...t.qr }, m.period);
+      if (!ips.ok) return [];
       const lines = resolveLines(s.key, partsFor(s), vars);
       const codeAt = lines.findIndex((l) => l.kind === "code");
       const code = lines[codeAt] as (ResolvedLine & { size: PartSize }) | undefined;
       const fit = code ? qrSize[code.size] : qrSize.normal;
-      const codeNode = qrNode(params.shareUrl, Math.min(fit, Math.max(56, w - 8)), s.align);
+      const codeNode = qrNode(ips.text, Math.min(fit, Math.max(56, w - 8)), s.align);
       const text = lines.filter((_, i) => i !== codeAt).map((l) => lineNode(s, l, w - fit - 12)).filter(Boolean);
       // Široko mesto i kod prvi ili poslednji: kod levo ili desno od teksta; inače jedno ispod drugog
       if (code && w >= 260 && text.length && (codeAt === 0 || codeAt === lines.length - 1)) {

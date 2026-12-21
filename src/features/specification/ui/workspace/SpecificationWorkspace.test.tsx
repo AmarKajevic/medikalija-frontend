@@ -269,15 +269,12 @@ describe("SpecificationWorkspace", () => {
     expect(screen.getByText(/Kurs evra nije unet/)).toBeInTheDocument();
   });
 
-  it("QR kod: PDF dobija link za pregled; bez linka (greška) PDF ide bez QR koda", async () => {
+  it("PDF: QR kod je za plaćanje, pa se link za pregled ne pravi", async () => {
     const { user } = renderWithProviders(<SpecificationWorkspace specification={spec} patientId="p1" patientName="Petar" />);
     await user.click(screen.getByRole("button", { name: "Skini PDF" }));
-    expect(share.create).toHaveBeenCalledWith("s1", expect.objectContaining({ patientName: "Petar" }));
-    expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: "https://dom.test/s/tajni-link" }));
-
-    share.create.mockRejectedValueOnce(new Error("mreža"));
-    await user.click(screen.getByRole("button", { name: "Skini PDF" }));
-    expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", shareUrl: undefined }));
+    expect(pdf.generate).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "download", patientName: "Petar" }));
+    expect(pdf.generate.mock.lastCall?.[0]).not.toHaveProperty("shareUrl");
+    expect(share.create).not.toHaveBeenCalled();
   });
 
   it("uprava vidi da nije plaćeno i označava uplatu prenosom posle potvrde", async () => {
