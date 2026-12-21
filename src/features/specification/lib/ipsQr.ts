@@ -30,7 +30,43 @@ export function isValidAccount(account18: string): boolean {
 /** Iznos kao u IPS QR: cifre, decimalni zarez, dve decimale, bez tačaka za hiljade (12345,67) */
 export const ipsAmount = (value: number) => (Math.round(value * 100) / 100).toFixed(2).replace(".", ",");
 
-const clean = (s: string) => s.replace(/\|/g, " ").replace(/\s+/g, " ").trim();
+// Ćirilica → srpska latinica (NBS validator ne prima ćirilicu u N i S: "Neispravan format elementa")
+const CYR: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", ђ: "đ", е: "e", ж: "ž", з: "z", и: "i", ј: "j", к: "k", л: "l", љ: "lj", м: "m",
+  н: "n", њ: "nj", о: "o", п: "p", р: "r", с: "s", т: "t", ћ: "ć", у: "u", ф: "f", х: "h", ц: "c", ч: "č", џ: "dž", ш: "š",
+};
+const latin = (s: string) =>
+  s.replace(/[\u0400-\u04FF]/g, (ch) => {
+    const lower = ch.toLowerCase();
+    const out = CYR[lower];
+    if (out === undefined) return "";
+    if (ch === lower) return out;
+    // Velika slova: Љ u "ЉУБА" → "LJ", u "Љуба" → "Lj" (sledeće slovo odlučuje)
+    return out.length > 1 ? out[0]!.toUpperCase() + out.slice(1) : out.toUpperCase();
+  });
+const fixUpperDigraphs = (s: string) => s.replace(/(Lj|Nj|Dž)(?=[A-ZČĆŽŠĐ])/g, (d) => d.toUpperCase());
+
+// Znakovi koje NBS dozvoljava ("ans"): slova srpske latinice, cifre, razmak i specijalni znakovi iz tabele propisa
+const ALLOWED = /[A-Za-z0-9ČĆŽŠĐčćžšđ !"#$%&'()*+,\-./:;<=>?@[\]^_`{}~„“”‘’]/;
+const SIMILAR: Record<string, string> = { "–": "-", "—": "-", "‒": "-", "−": "-", "«": '"', "»": '"', "…": "...", "´": "'", "\u00a0": " ", "№": "br.", Ø: "O", ø: "o", ß: "ss", Æ: "AE", æ: "ae", Œ: "OE", œ: "oe", Ł: "L", ł: "l" };
+
+// Slovo sa akcentom koje nije u srpskoj latinici (é, ü, ő…) → osnovno slovo; ostalo se izostavlja
+const stripMark = (ch: string) => {
+  const base = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return [...base].every((x) => ALLOWED.test(x)) ? base : "";
+};
+
+/** Tekst za polja N i S: latinica, samo dozvoljeni znakovi, jedan razmak između reči; bez "|" i novih redova */
+export function ipsText(input: string): string {
+  let out = "";
+  for (const ch of fixUpperDigraphs(latin(input.normalize("NFC")))) {
+    const c = SIMILAR[ch] ?? ch;
+    out += /\s/.test(c) ? " " : [...c].map((x) => (ALLOWED.test(x) ? x : stripMark(x))).join("");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
+const clean = ipsText;
 
 export interface IpsQrInput {
   account: string;
@@ -51,12 +87,13 @@ export function buildIpsQr(input: IpsQrInput): IpsQrResult {
   if (!account) return { ok: false, reason: "Tekući račun ustanove nije upisan ili nije u obliku 160-0000000123456-78." };
   if (!isValidAccount(account)) return { ok: false, reason: "Tekući račun ustanove nije ispravan (kontrolni broj se ne slaže)." };
   if (!(input.amountRSD > 0)) return { ok: false, reason: "Iznos za uplatu mora biti veći od nule." };
-  if (!/^\d{3}$/.test(input.code)) return { ok: false, reason: "Šifra plaćanja mora imati tri cifre." };
+  if (!/^[12]\d{2}$/.test(input.code)) return { ok: false, reason: "Šifra plaćanja mora imati tri cifre i počinjati sa 1 ili 2 (npr. 221)." };
+  if (ipsAmount(input.amountRSD).length > 15) return { ok: false, reason: "Iznos je prevelik za QR kod." };
   const name = clean(input.name);
   if (!name) return { ok: false, reason: "Naziv ustanove nije upisan." };
   const place = clean(input.place ?? "");
   // Najviše 70 znakova; red adrese se izostavlja ako ne staje
-  const n = place && name.length + 2 + place.length <= 70 ? `${name}\r\n${place}` : name.slice(0, 70);
+  const n = place && name.length + 2 + place.length <= 70 ? `${name}\r\n${place}` : name.slice(0, 70).trim();
   const fields = ["K:PR", "V:01", "C:1", `R:${account}`, `N:${n}`, `I:RSD${ipsAmount(input.amountRSD)}`, `SF:${input.code}`];
   const purpose = clean(input.purpose ?? "").slice(0, 35).trim();
   if (purpose) fields.push(`S:${purpose}`);
