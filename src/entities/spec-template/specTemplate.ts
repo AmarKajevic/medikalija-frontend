@@ -40,8 +40,8 @@ export interface SpecStyle {
 }
 
 /**
- * QR kod na specifikaciji otvara stranicu za pregled (bez prijave, vidi je svako sa kodom).
- * Na toj stranici može biti dugme "Plati": podaci za uplatu i NBS IPS QR za aplikaciju banke.
+ * QR kod na specifikaciji je NBS IPS QR za plaćanje: skenira se u aplikaciji banke (iznos, račun i svrha su upisani).
+ * Šifra plaćanja i svrha važe i za dugme "Plati" na stranici za pregled (link iz mejla).
  */
 export interface SpecQr {
   pay: boolean;
@@ -82,13 +82,15 @@ export const DEFAULT_SECTION_TITLES: Record<SectionKey, string> = {
   totals: "Konačan obračun",
   note: "Napomena:",
   payment: "Podaci za uplatu",
-  qr: "Pregled na mreži",
+  qr: "Plaćanje QR kodom",
   signatures: "",
 };
 
 const DEFAULT_ALIGN: Partial<Record<SectionKey, SectionAlign>> = { patient: "center", docInfo: "right", qr: "right" };
 // Podrazumevano: zaglavlje levo, QR kod u gornjem desnom uglu
 const DEFAULT_WIDTH: Partial<Record<SectionKey, SectionWidth>> = { header: "twoThirds", qr: "third" };
+const QR_CAPTION = "Skenirajte kod u aplikaciji svoje banke: iznos, račun i svrha uplate se popunjavaju sami.";
+
 const DEFAULT_TEXTS: SpecTemplateTexts = {
   paymentInstructions: "Molimo da uplatu izvršite u roku od 8 dana od prijema specifikacije. U svrsi uplate navedite ime i prezime korisnika i period.",
   legalNote: "",
@@ -96,7 +98,7 @@ const DEFAULT_TEXTS: SpecTemplateTexts = {
   signatureLeft: "Sastavio",
   signatureRight: "Odgovorno lice",
   responsiblePerson: "",
-  qrCaption: "Skenirajte kod telefonom: vidite specifikaciju i možete odmah da platite.",
+  qrCaption: QR_CAPTION,
 };
 
 const builtIn = (key: SectionKey, enabled: boolean): SpecSection => ({
@@ -140,7 +142,7 @@ export const SECTION_META: Record<SectionKey, { label: string; short: string; de
   totals: { label: "Konačan obračun", short: "Obračun", description: "Smeštaj, fizikalna, specifikacija troškova, dug i ukupno za uplatu.", titled: true },
   note: { label: "Napomena", short: "Napomena", description: "Napomena uz specifikaciju (unosi se u specifikaciji korisnika).", titled: true, aligned: true },
   payment: { label: "Podaci za uplatu", short: "Uplata", description: "Tekući račun ustanove, uputstvo za uplatu i pravna napomena.", titled: true, aligned: true },
-  qr: { label: "QR kod", short: "QR kod", description: "Kod koji otvara specifikaciju na mreži (link važi ograničeno vreme).", titled: true },
+  qr: { label: "QR kod za plaćanje", short: "QR kod", description: "NBS IPS QR kod: skenira se u aplikaciji banke i uplata je popunjena (račun, iznos, svrha).", titled: true },
   signatures: { label: "Potpisi", short: "Potpisi", description: "Mesta za potpis (npr. „Sastavio” i „Odgovorno lice”).", titled: false },
 };
 
@@ -464,12 +466,35 @@ export function applyPreset(current: SpecTemplate, preset: SpecPreset): SpecTemp
   return { ...current, sections: out, accentColor: preset.accentColor, fontSize: preset.fontSize, style: preset.style, groupItems: preset.groupItems };
 }
 
+/**
+ * Raniji QR kod je otvarao pregled na mreži; sada je to QR kod za plaćanje. Sačuvani šabloni sa
+ * starim podrazumevanim tekstovima dobijaju nove, a red sa adresom linka se sakriva.
+ */
+const OLD_QR_TITLE = "Pregled na mreži";
+const OLD_QR_CAPTION = "Skenirajte kod telefonom: vidite specifikaciju i možete odmah da platite.";
+export function withPaymentQr<T extends Pick<SpecTemplate, "sections"> & { texts?: SpecTemplateTexts }>(t: T): T {
+  const caption = (text: string) => (text.trim() === OLD_QR_CAPTION ? QR_CAPTION : text);
+  return {
+    ...t,
+    ...(t.texts ? { texts: { ...t.texts, qrCaption: caption(t.texts.qrCaption ?? "") } } : {}),
+    sections: t.sections.map((s) =>
+      s.key !== "qr"
+        ? s
+        : {
+            ...s,
+            title: s.title === OLD_QR_TITLE ? DEFAULT_SECTION_TITLES.qr : s.title,
+            parts: s.parts?.map((p) => (p.key === "caption" ? { ...p, text: caption(p.text) } : p.key === "url" && p.text.trim() === "{link}" ? { ...p, enabled: false } : p)),
+          },
+    ),
+  };
+}
+
 const templateKey = ["spec-template"] as const;
 
 export function useSpecTemplate(enabled = true) {
   const query = useQuery({
     queryKey: templateKey,
-    queryFn: async () => (await api.get("/api/settings/spec-template")).data.template as SpecTemplate,
+    queryFn: async () => withPaymentQr((await api.get("/api/settings/spec-template")).data.template as SpecTemplate),
     staleTime: 5 * 60_000,
     enabled,
   });

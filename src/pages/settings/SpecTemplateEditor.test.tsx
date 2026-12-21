@@ -73,7 +73,7 @@ describe("SpecTemplateEditor", () => {
 
   it("prevlačenje dela desno od drugog: dele red pola-pola", async () => {
     const { user } = await load();
-    dragTo(block("QR kod"), block("Korisnik"), "right");
+    dragTo(block("QR kod za plaćanje"), block("Korisnik"), "right");
     const sent = await saved(user);
     expect(rows(sent).slice(0, 2)).toEqual(["header:full", "patient:half qr:half"]);
   });
@@ -135,7 +135,7 @@ describe("SpecTemplateEditor", () => {
 
   it("tastatura: Alt + strelica dole premešta izabrani deo", async () => {
     const { user } = await load();
-    const qr = block("QR kod");
+    const qr = block("QR kod za plaćanje");
     qr.focus();
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
     const sent = await saved(user);
