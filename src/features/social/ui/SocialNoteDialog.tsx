@@ -9,7 +9,7 @@ import Avatar from "@shared/ui/avatar/Avatar";
 import { notify } from "@shared/lib/notify";
 import { todayIso } from "@shared/lib/dateText";
 import { usePatients } from "@features/patients/hooks/usePatients";
-import { NoteInput, SOCIAL_CATEGORIES, SocialNote, useSaveNote } from "@features/social/model";
+import { NoteInput, QUICK_PHRASES, SOCIAL_CATEGORIES, SocialNote, useSaveNote } from "@features/social/model";
 
 interface Props {
   open: boolean;
@@ -18,6 +18,10 @@ interface Props {
   note?: SocialNote | null;
   /** Pacijent je zadat (sa profila) */
   patientId?: string;
+  /** Ime zadatog pacijenta (prikazuje se u zaglavlju, jer se pacijent tada ne bira) */
+  patientName?: string;
+  /** Mesečni list praćenja: beleška je odmah "Razgovor sa korisnikom" sa naslovom */
+  tracking?: boolean;
 }
 
 const dayKey = (iso: string) => {
@@ -27,7 +31,7 @@ const dayKey = (iso: string) => {
 // Datum bez vremena se čuva kao podne, da ne pređe u drugi dan ni u jednoj zoni
 const toIso = (day: string) => (day ? new Date(`${day}T12:00:00`).toISOString() : null);
 
-export default function SocialNoteDialog({ open, onClose, note, patientId }: Props) {
+export default function SocialNoteDialog({ open, onClose, note, patientId, patientName, tracking = false }: Props) {
   const formId = useId();
   const ids = { patient: useId(), date: useId(), title: useId(), text: useId(), contact: useId(), follow: useId() };
   const save = useSaveNote();
@@ -39,9 +43,13 @@ export default function SocialNoteDialog({ open, onClose, note, patientId }: Pro
     setForm(
       note
         ? { patientId: note.patient._id, category: note.category, date: dayKey(note.date), title: note.title, text: note.text, contact: note.contact, followUp: note.followUp.date ? dayKey(note.followUp.date) : "" }
-        : { patientId: patientId ?? "", category: "family", date: todayIso(), title: "", text: "", contact: "", followUp: "" }
+        : { patientId: patientId ?? "", category: tracking ? "resident" : "family", date: todayIso(), title: tracking ? "Mesečno praćenje" : "", text: "", contact: "", followUp: "" }
     );
-  }, [open, note, patientId]);
+  }, [open, note, patientId, tracking]);
+
+  // Gotova rečenica se dodaje na kraj teksta (ista se ne dodaje dvaput)
+  const addPhrase = (phrase: string) =>
+    setForm((f) => (f.text.includes(phrase) ? f : { ...f, text: f.text.trim() ? `${f.text.trim()} ${phrase}` : phrase }));
 
   const patientOptions: SearchOption[] = useMemo(
     () =>
@@ -85,8 +93,8 @@ export default function SocialNoteDialog({ open, onClose, note, patientId }: Pro
       open={open}
       onClose={onClose}
       size="lg"
-      title={note ? "Izmena beleške" : "Nova beleška"}
-      description="Socijalni karton"
+      title={note ? "Izmena beleške" : tracking ? "Upis u list praćenja" : "Nova beleška"}
+      description={patientName ? `Socijalni karton · ${patientName}` : "Socijalni karton"}
       footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose}>
@@ -133,6 +141,26 @@ export default function SocialNoteDialog({ open, onClose, note, patientId }: Pro
         <Field label="Beleška" htmlFor={ids.text}>
           <Textarea id={ids.text} rows={6} value={form.text} onChange={(e) => set({ text: e.target.value })} autoFocus />
         </Field>
+        {QUICK_PHRASES[form.category].length > 0 && (
+          <div className="-mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Gotove rečenice">
+            <span className="text-xs text-gray-500 dark:text-gray-400">Gotove rečenice:</span>
+            {QUICK_PHRASES[form.category].map((phrase) => {
+              const used = form.text.includes(phrase);
+              return (
+                <button
+                  key={phrase}
+                  type="button"
+                  disabled={used}
+                  onClick={() => addPhrase(phrase)}
+                  className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700 transition hover:border-brand-300 hover:bg-brand-50 disabled:cursor-default disabled:border-success-200 disabled:bg-success-50 disabled:text-success-700 dark:border-gray-700 dark:bg-white/[0.03] dark:text-gray-300 dark:disabled:bg-success-500/10 dark:disabled:text-success-400"
+                >
+                  {used ? "✓ " : "+ "}
+                  {phrase}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Kontakt" htmlFor={ids.contact} hint="S kim je razgovarano, telefon.">
             <Input id={ids.contact} value={form.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="npr. sin Marko, 064 123 4567" maxLength={200} />

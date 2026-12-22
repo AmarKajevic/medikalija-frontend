@@ -287,6 +287,8 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
             void merge.refetch();
           }}
           patientId={patientId}
+          patientName={patientName}
+          tracking
         />
       )}
       <DocxPreviewDialog

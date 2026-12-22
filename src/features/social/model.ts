@@ -12,6 +12,26 @@ export const SOCIAL_CATEGORIES: Array<{ value: SocialCategory; label: string; co
   { value: "activity", label: "Aktivnosti i druženje", color: "info" },
   { value: "other", label: "Ostalo", color: "light" },
 ];
+/**
+ * Gotove rečenice za beleške (klik dodaje rečenicu u tekst, pa se dopuni). Najčešći upisi u list
+ * praćenja i razgovore — da se isto ne kuca svakog meseca.
+ */
+export const QUICK_PHRASES: Record<SocialCategory, string[]> = {
+  resident: [
+    "Obavljen razgovor sa korisnikom.",
+    "Korisnik je dobro raspoložen i adaptiran na uslove u domu.",
+    "Korisnik je zadovoljan smeštajem i uslugama.",
+    "Korisnik nema primedbi ni posebnih zahteva.",
+    "Uočena je promena raspoloženja; nastavlja se praćenje.",
+  ],
+  family: ["Obavljen telefonski razgovor sa porodicom.", "Porodica je obaveštena o zdravstvenom stanju korisnika.", "Porodica je posetila korisnika.", "Dogovorena je poseta porodice."],
+  institution: ["Ostvaren kontakt sa centrom za socijalni rad.", "Dostavljena je tražena dokumentacija.", "Zatraženo je mišljenje voditelja slučaja."],
+  documents: ["Pribavljena je potrebna dokumentacija.", "Predata je dokumentacija za ostvarivanje prava.", "Obnovljena je zdravstvena knjižica."],
+  finance: ["Dogovoren je način plaćanja smeštaja.", "Porodica je obaveštena o iznosu za uplatu."],
+  activity: ["Korisnik je učestvovao u grupnim aktivnostima.", "Korisnik je učestvovao u radno-okupacionim aktivnostima.", "Korisnik se druži sa ostalim korisnicima."],
+  other: [],
+};
+
 export const categoryMeta = (c: SocialCategory) => SOCIAL_CATEGORIES.find((x) => x.value === c) ?? SOCIAL_CATEGORIES[SOCIAL_CATEGORIES.length - 1]!;
 
 export interface SocialNote {
@@ -63,7 +83,8 @@ export function useSocialNotes(q: NoteQuery, enabled = true) {
 
 function useInvalidate() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.all });
+  // Beleška je i upis u list praćenja: osvežavaju se i rokovi i pregled dosijea (["social", …])
+  return () => Promise.all([qc.invalidateQueries({ queryKey: keys.all }), qc.invalidateQueries({ queryKey: ["social"] })]);
 }
 
 export function useSaveNote() {
