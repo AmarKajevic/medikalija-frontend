@@ -112,7 +112,12 @@ describe("korisnici", () => {
     expect(api.post).toHaveBeenCalledWith("/api/auth/invitations", { name: "Sanja", lastName: "Petrović", role: "nurse", username: "sanja.p" });
     const linkDlg = await screen.findByRole("dialog", { name: "Pozivnica je spremna" });
     expect(within(linkDlg).getByLabelText("Link")).toHaveValue("https://app/invite/xyz");
-    expect(within(linkDlg).getByText(/Viberom ili lično/)).toBeInTheDocument();
+    // Viber jednim klikom: gotova poruka sa imenom i linkom
+    const viber = within(linkDlg).getByRole("link", { name: "Pošalji Viberom" });
+    const text = decodeURIComponent(viber.getAttribute("href")!.replace("viber://forward?text=", ""));
+    expect(viber.getAttribute("href")).toMatch(/^viber:\/\/forward\?text=/);
+    expect(text).toContain("Zdravo Sanja,");
+    expect(text).toContain("https://app/invite/xyz");
   });
 
   it("adresa suspendovanog korisnika: poruka i 'Vrati pristup' umesto greške", async () => {

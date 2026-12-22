@@ -13,9 +13,10 @@ vi.mock("@shared/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 
-import { changedFields, deadlineState, formatAmountText, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
+import { changedFields, deadlineState, fillFromContact, EMPTY_PROFILE, formatAmountText, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
 import SocialProfileDialog from "./ui/SocialProfileDialog";
 import NewResidentDialog from "./ui/NewResidentDialog";
+import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
 import SocialDocumentDialog from "./ui/SocialDocumentDialog";
 import SocialDeadlinesList from "./ui/SocialDeadlinesList";
 import { checkTemplate, fillTemplate } from "./lib/wordTemplate";
@@ -195,8 +196,47 @@ describe("novi korisnik", () => {
     expect(url).toBe("/api/social/residents");
     expect(body.patient).toMatchObject({ name: "Milica", lastName: "Jovanović", dateOfBirth: "", address: "" });
     expect(body.profile).toEqual({ contacts: [expect.objectContaining({ name: "Jovan Jovanović", phone: "064 123", emergency: true })] });
-    expect(navigate).toHaveBeenCalledWith("/patients/new?tab=social");
+    expect(navigate).toHaveBeenCalledWith("/patients/new?tab=social&social=documents");
     expect(localStorage.length).toBe(0);
+  });
+
+  it("bočni panel: uživo pokazuje koji su obrasci za prijem spremni; klik na podatak koji fali vodi na tačno polje", async () => {
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    const panel = within(screen.getByRole("complementary", { name: "Dokumenta za prijem" }));
+    expect(panel.getByText(/Ko podnosi zahtev\?/)).toBeInTheDocument();
+    // Dok podnosilac nije izabran, ne nude se obe varijante zahteva
+    expect(panel.queryByText("Zahtev za prijem")).not.toBeInTheDocument();
+    expect(panel.getByText("piše se u dosijeu, posle čuvanja")).toBeInTheDocument();
+
+    // Podatak iz obrasca 4.1 → kartica "Detaljni podaci", fokus na JMBG
+    const opsti = within(panel.getByText("Opšti podaci o korisniku").closest("li")!);
+    await user.click(opsti.getByRole("button", { name: "JMBG" }));
+    expect(screen.getByRole("tab", { name: "Detaljni podaci" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByLabelText("JMBG")).toHaveFocus());
+
+    // Obrazac 4 → kartica socijalno-zdravstvenih podataka, prvo polje koje fali (otac)
+    await user.click(panel.getByRole("button", { name: /List o socijalno-anamnestičkim podacima/ }));
+    expect(screen.getByRole("tab", { name: "Socijalno-zdravstveni podaci" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByLabelText("2. Prezime i ime oca:")).toHaveFocus());
+    await user.click(within(panel.getByText("List o socijalno-anamnestičkim podacima").closest("li")!).getByRole("button", { name: "pokretljivost (II.1)" }));
+    await waitFor(() => expect(screen.getByLabelText("1. Pokretljivost:")).toHaveFocus());
+    await user.type(screen.getByLabelText("1. Pokretljivost:"), "pokretna");
+    expect(panel.queryByRole("button", { name: "pokretljivost (II.1)" })).not.toBeInTheDocument();
+  });
+
+  it("isto lice se ne kuca dvaput: kontakt porodice jednim klikom postaje podnosilac zahteva", async () => {
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    await user.type(screen.getByLabelText("Kontakt porodice"), "Jovan Ilić");
+    await user.type(screen.getByLabelText("Srodstvo"), "sin");
+    await user.type(screen.getByLabelText("Telefon"), "064 111");
+    await user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
+    await user.selectOptions(screen.getByLabelText("Zahtev podnosi"), "relative");
+    await user.click(screen.getByRole("button", { name: "Jovan Ilić (sin) — upiši kao: podnosilac zahteva" }));
+    const group = within(screen.getByRole("group", { name: "Prijem i podnosilac zahteva" }));
+    expect(group.getByLabelText("Ime i prezime")).toHaveValue("Jovan Ilić");
+    expect(group.getByLabelText("Srodstvo")).toHaveValue("sin");
+    expect(group.getByLabelText("Telefon")).toHaveValue("064 111");
+    expect(screen.getByRole("button", { name: "Jovan Ilić (sin) — upiši kao: podnosilac zahteva" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("detaljni podaci prikazuju sve grupe; nedovršen unos se pamti i vraća", async () => {
@@ -204,6 +244,11 @@ describe("novi korisnik", () => {
     expect(screen.queryByLabelText("Poslovna sposobnost")).not.toBeInTheDocument();
     await first.user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
     expect(screen.getByLabelText("Poslovna sposobnost")).toBeInTheDocument();
+    // Ime jednog roditelja se ne kuca posebno: izvodi se iz imena oca
+    expect(screen.queryByLabelText("Ime jednog roditelja")).not.toBeInTheDocument();
+    await first.user.type(screen.getByLabelText("Prezime i ime oca"), "Ilić Marko");
+    expect(screen.getByText("„Ime jednog roditelja” u obrascima: Marko")).toBeInTheDocument();
+    await first.user.clear(screen.getByLabelText("Prezime i ime oca"));
     await first.user.type(screen.getByLabelText("Ime"), "Mira");
     first.unmount();
 
@@ -514,5 +559,28 @@ describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
     const admission = api.post.mock.calls[0]![1].patient.admissionDate;
     expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "laundry", patientId: "new", optionId: "o1", provider: "home", recurring: true, date: admission }));
     expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", patientId: "new", timesPerWeek: 2, date: admission }));
+  });
+});
+
+describe("jedno mesto unosa", () => {
+  it("lice iz kontakata u drugu ulogu: ime se prepisuje, prazno iz kontakta ne briše upisano", () => {
+    const contact = { name: "Jovan Ilić", relation: "sin", phone: "064 111", email: "", address: "", emergency: true, note: "" };
+    const before = { ...EMPTY_PROFILE.guardian, name: "Stari", address: "Zemun" };
+    expect(fillFromContact(before, contact, { name: "name", relation: "relation", phone: "phone", address: "address" })).toMatchObject({ name: "Jovan Ilić", relation: "sin", phone: "064 111", address: "Zemun" });
+  });
+
+  it("izmena pacijenta: kontakt osoba se ne kuca ponovo, već se menja u kartonu", async () => {
+    api.put.mockResolvedValue({ data: {} });
+    const p = { _id: "p1", name: "Mira", lastName: "Ilić", admissionDate: "2026-11-01", dateOfBirth: "", address: "Zemun", contactPerson: "Jovan Ilić, sin, 064 111" } as never;
+    const { user } = renderWithProviders(<AddPatientDialog open onClose={vi.fn()} patient={p} />);
+    expect(screen.queryByLabelText("Kontakt osoba")).not.toBeInTheDocument();
+    expect(screen.getByText("Jovan Ilić, sin, 064 111")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sačuvaj izmene" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    const [url, body] = api.put.mock.calls[api.put.mock.calls.length - 1]!;
+    expect(url).toBe("/api/patient/p1");
+    expect(body).not.toHaveProperty("contactPerson");
+    await user.click(screen.getByRole("button", { name: "Otvori karton" }));
+    expect(navigate).toHaveBeenCalledWith("/patients/p1?tab=social&social=profile");
   });
 });

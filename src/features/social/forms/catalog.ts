@@ -79,7 +79,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     requires: [["datum_zahteva", "datum zahteva"], ["datum_rodjenja", "datum rođenja"], ["adresa", "adresa korisnika"], ["placa_smestaj_tekst", "ko snosi troškove"], ...APPLICANT],
     byHand: "potpis podnosioca",
   },
-  { id: "f20-prijemna-procena", number: "2", title: "Prijemna procena", group: "admission", script: "cyrillic", source: "document", docType: "intake", requires: [["ime_roditelja", "ime jednog roditelja"], ...IDENTITY] },
+  { id: "f20-prijemna-procena", number: "2", title: "Prijemna procena", group: "admission", script: "cyrillic", source: "document", docType: "intake", requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
   {
     id: "f30-odluka-o-smestaju",
     number: "3",
@@ -184,8 +184,8 @@ export const SOCIAL_FORMS: SocialForm[] = [
     requires: [["broj_dosijea", "broj dosijea"]],
     byHand: "potpis stručnog radnika uz svaku aktivnost",
   },
-  { id: "f100-procena", number: "10", title: "Procena", group: "professional", script: "cyrillic", source: "document", docType: "assessment", requires: [["ime_roditelja", "ime jednog roditelja"], ...IDENTITY] },
-  { id: "f110-stepen-podrske", number: "11", title: "Određivanje stepena potrebne podrške", group: "professional", script: "cyrillic", source: "document", docType: "support_scale", requires: [["ime_roditelja", "ime jednog roditelja"], ...IDENTITY] },
+  { id: "f100-procena", number: "10", title: "Procena", group: "professional", script: "cyrillic", source: "document", docType: "assessment", requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
+  { id: "f110-stepen-podrske", number: "11", title: "Određivanje stepena potrebne podrške", group: "professional", script: "cyrillic", source: "document", docType: "support_scale", requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
   {
     id: "f120-individualni-plan",
     number: "12",
@@ -194,7 +194,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     script: "cyrillic",
     source: "document",
     docType: "plan",
-    requires: [["ime_roditelja", "ime jednog roditelja"], ...IDENTITY, ["stepen", "stepen podrške (zaključen obrazac 11)"]],
+    requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY, ["stepen", "stepen podrške (zaključen obrazac 11)"]],
   },
   {
     id: "f130-ponovni-pregled",
@@ -204,7 +204,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     script: "cyrillic",
     source: "document",
     docType: "plan_review",
-    requires: [["ime_roditelja", "ime jednog roditelja"], ...IDENTITY, ["stepen", "stepen podrške"], ["ip_datum", "individualni plan (obrazac 12)"]],
+    requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY, ["stepen", "stepen podrške"], ["ip_datum", "individualni plan (obrazac 12)"]],
   },
   {
     id: "f140-odluka-o-prestanku",

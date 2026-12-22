@@ -9,6 +9,8 @@ import { todayIso } from "@shared/lib/dateText";
 import { paths } from "@app/paths";
 import { changedFields, EMPTY_PROFILE, jmbgCheck, PatientBasics, SocialProfileInput, useCreateResident, useSocialStaff } from "@features/social/dossier";
 import ResidentFormFields, { FormMode } from "./ResidentFormFields";
+import AdmissionChecklist from "./AdmissionChecklist";
+import { useFieldJump } from "@features/social/forms/useFieldJump";
 import { api } from "@shared/api/api";
 import { SUPPLY_KIND, type SupplyKind } from "@features/supplies/model";
 import ServiceFields from "@features/supplies/ui/ServiceFields";
@@ -70,6 +72,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
   const [submitted, setSubmitted] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const wasOpen = useRef(false);
+  const field = useFieldJump((mode) => setDraft((d) => ({ ...d, mode })));
 
   useEffect(() => {
     if (open && !wasOpen.current) {
@@ -132,10 +135,11 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
             }
           }
           void qc.invalidateQueries({ queryKey: ["supplies"] });
-          notify.success(`${patient.name} ${patient.lastName} je dodat/a. Ostale podatke možete dopuniti u dosijeu.`);
+          notify.success(`${patient.name} ${patient.lastName} je dodat/a. Obrasci za prijem su u dosijeu.`);
           if (failed.length) notify.error(`Nije sačuvano: ${failed.join(", ")}. Dodajte na kartonu korisnika (Dodaj).`);
           onClose();
-          navigate(`${paths.patient(patient._id)}?tab=social`);
+          // Posle prijema sledeći korak su obrasci: odmah dosije (Prijem korisnika)
+          navigate(`${paths.patient(patient._id)}?tab=social&social=documents`);
         },
         onError: (err) => notify.error(err, "Korisnik nije sačuvan."),
       }
@@ -147,7 +151,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
       <Dialog
         open={open}
         onClose={requestClose}
-        size="xl"
+        size="2xl"
         title="Novi korisnik"
         description="Obavezni su samo ime, prezime i datum prijema — ostalo možete dopuniti kad stignu dokumenta."
         footer={
@@ -166,7 +170,8 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
           </>
         }
       >
-        <form id={formId} onSubmit={onSubmit} className="space-y-4" noValidate>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <form ref={field.ref} id={formId} onSubmit={onSubmit} className="min-w-0 space-y-4" noValidate>
           {restored && (
             <p role="status" className="rounded-lg bg-blue-light-50 px-3 py-2 text-sm text-blue-light-800 dark:bg-blue-light-500/10 dark:text-blue-light-300">
               Vraćen je nesačuvan unos sa ovog računara.
@@ -214,6 +219,16 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
           />
           )}
         </form>
+        {/* Uživo: koji su obrasci za prijem spremni iz unetog i šta kom fali */}
+        <aside className="lg:sticky lg:top-0" aria-label="Dokumenta za prijem">
+          <AdmissionChecklist
+            basics={draft.basics}
+            admissionDate={draft.admissionDate}
+            profile={draft.profile}
+            onGo={field.jump}
+          />
+        </aside>
+        </div>
       </Dialog>
       <ConfirmDialog
         open={confirmClose}

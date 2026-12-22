@@ -22,6 +22,7 @@ import {
   missingInfo,
   payerLabel,
   applicantIsSelf,
+  parentFirstName,
   hasSpouse,
   socialStatusText,
   PLACEMENT_LABEL,
@@ -76,7 +77,7 @@ const SECTIONS: Record<string, { title: string; groups: FieldGroup[] }> = {
   contacts: { title: "Porodica i kontakti", groups: ["contacts"] },
 };
 type SectionKey = keyof typeof SECTIONS;
-type Editing = false | { mode: "detailed" | "social"; section: SectionKey | null };
+type Editing = false | { mode: "detailed" | "social"; section: SectionKey | null; field?: string | null };
 
 const ACTION_LABEL: Record<string, string> = {
   "patient.create": "Korisnik je unet",
@@ -153,20 +154,22 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
   const edit = (section: SectionKey) => (canWrite && data ? () => setEditing({ mode: "detailed", section }) : undefined);
   const [history, setHistory] = useState(false);
   const [params, setParams] = useSearchParams();
-  // "Dopuni karton" iz liste obrazaca otvara izmenu na kartici koja nedostaje (?edit=social|detailed)
+  // "Dopuni karton" iz liste obrazaca otvara izmenu na kartici i polju koje nedostaje (?edit=social|detailed&field=jmbg)
   const editParam = params.get("edit");
+  const fieldParam = params.get("field");
   useEffect(() => {
     if (!canWrite || !data || (editParam !== "social" && editParam !== "detailed")) return;
-    setEditing({ mode: editParam, section: null });
+    setEditing({ mode: editParam, section: null, field: fieldParam });
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         next.delete("edit");
+        next.delete("field");
         return next;
       },
       { replace: true }
     );
-  }, [canWrite, data, editParam, setParams]);
+  }, [canWrite, data, editParam, fieldParam, setParams]);
   const p = data?.profile ?? null;
   const patient = data?.patient;
   const level = SUPPORT_LEVELS.find((l) => l.value === p?.supportLevel);
@@ -201,10 +204,10 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
           <>
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="font-medium text-gray-700 dark:text-gray-300">Dosije popunjen {percent}%</span>
+                <span className="font-medium text-gray-700 dark:text-gray-300">Karton popunjen {percent}%</span>
                 {missing.length > 0 && <span className="text-gray-500 dark:text-gray-400">Nedostaje: {missing.join(", ")}</span>}
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/5" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Popunjenost dosijea">
+              <div className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/5" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Popunjenost kartona">
                 <div className={`h-full rounded-full ${percent === 100 ? "bg-success-500" : "bg-brand-500"}`} style={{ width: `${percent}%` }} />
               </div>
             </div>
@@ -215,7 +218,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
               </Item>
               <Item label="JMBG">{p?.jmbg}</Item>
               <Item label="Datum i mesto rođenja">{[formatDay(patient.dateOfBirth), p?.birthPlace].filter(Boolean).join(", ")}</Item>
-              <Item label="Ime roditelja">{p?.parentName}</Item>
+              <Item label="Ime roditelja (iz imena oca ili majke)">{parentFirstName(p, patient.lastName)}</Item>
               <Item label="Pol">{SEX_LABEL[p?.sex ?? ""]}</Item>
               {p?.sex === "Ž" && <Item label="Devojačko prezime">{p?.maidenName}</Item>}
               <Item label="Bračni status">{MARITAL_LABEL[p?.maritalStatus ?? ""]}</Item>
@@ -336,6 +339,7 @@ export default function SocialProfileCard({ patientId, canWrite }: { patientId: 
           profile={p}
           initialMode={editing ? editing.mode : "detailed"}
           section={editing && editing.section ? SECTIONS[editing.section] : null}
+          initialField={editing ? (editing.field ?? null) : null}
         />
       )}
       <HistoryDialog open={history} onClose={() => setHistory(false)} patientId={patientId} />

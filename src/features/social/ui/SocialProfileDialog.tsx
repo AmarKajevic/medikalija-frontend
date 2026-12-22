@@ -16,6 +16,8 @@ import {
   useSocialStaff,
 } from "@features/social/dossier";
 import ResidentFormFields, { FieldGroup, FormMode } from "./ResidentFormFields";
+import AdmissionChecklist from "./AdmissionChecklist";
+import { useFieldJump } from "@features/social/forms/useFieldJump";
 
 interface Props {
   open: boolean;
@@ -26,11 +28,13 @@ interface Props {
   initialMode?: Exclude<FormMode, "basic">;
   /** Izmena jednog odeljka kartona: samo njegova polja (bez kartica) */
   section?: { title: string; groups: FieldGroup[] } | null;
+  /** Polje (ključ podatka iz obrasca) na koje se skače pri otvaranju — "Dopuni" iz liste obrazaca */
+  initialField?: string | null;
 }
 
 // Izmena podataka korisnika. Čuva se samo ono što je promenjeno (i delimičan unos), a ako je
 // neko drugi u međuvremenu sačuvao izmene, server to javlja umesto da ih prepiše.
-export default function SocialProfileDialog({ open, onClose, patient, profile, initialMode = "detailed", section = null }: Props) {
+export default function SocialProfileDialog({ open, onClose, patient, profile, initialMode = "detailed", section = null, initialField = null }: Props) {
   const formId = useId();
   const save = useSaveProfile(patient._id);
   const { data: staff = [] } = useSocialStaff(open);
@@ -39,6 +43,7 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
   const [form, setForm] = useState<SocialProfileInput>(initial.profile);
   const [confirmClose, setConfirmClose] = useState(false);
   const [mode, setMode] = useState<Exclude<FormMode, "basic">>(initialMode);
+  const field = useFieldJump(setMode);
 
   // Pri otvaranju: trenutni podaci (ne dira formu dok je otvorena, ni kad stignu osveženi podaci)
   useEffect(() => {
@@ -48,6 +53,7 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
     setBasics(next.basics);
     setForm(next.profile);
     setMode(initialMode);
+    if (initialField) field.jump(initialMode, initialField);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- samo pri otvaranju
   }, [open]);
 
@@ -86,7 +92,7 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
       <Dialog
         open={open}
         onClose={requestClose}
-        size="xl"
+        size={section ? "xl" : "2xl"}
         title={section ? `Izmena: ${section.title}` : "Podaci korisnika"}
         description="Uneto ovde koristi se svuda: u kartonu, listi korisnika, procenama i Word šablonima. Možete sačuvati i delimično popunjeno."
         footer={
@@ -101,7 +107,8 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
           </>
         }
       >
-        <form id={formId} onSubmit={onSubmit} className="space-y-4" noValidate>
+        <div className={section ? "" : "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]"}>
+        <form ref={field.ref} id={formId} onSubmit={onSubmit} className="min-w-0 space-y-4" noValidate>
           {!section && (
             <Tabs
               variant="pills"
@@ -124,6 +131,12 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
             staff={staff}
           />
         </form>
+        {!section && (
+          <aside className="lg:sticky lg:top-0" aria-label="Dokumenta za prijem">
+            <AdmissionChecklist basics={basics} admissionDate={patient.admissionDate} profile={form} onGo={field.jump} />
+          </aside>
+        )}
+        </div>
       </Dialog>
       <ConfirmDialog
         open={confirmClose}

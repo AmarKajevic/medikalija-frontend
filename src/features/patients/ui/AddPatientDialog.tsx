@@ -77,8 +77,10 @@ export default function AddPatientDialog({ open, onClose, patient }: { open: boo
   // Datumi idu kao "YYYY-MM-DD" — backend ih tumači kao tačno taj kalendarski dan
   const onSubmit = (values: FormValues) => {
     if (editing) {
+      // Kontakt osoba se ne menja ovde: izvodi se iz kontakata u kartonu (jedno mesto unosa)
+      const { name, lastName, dateOfBirth, admissionDate, address } = values;
       return update.mutate(
-        { ...values, name: values.name.trim(), lastName: values.lastName.trim() },
+        { name: name.trim(), lastName: lastName.trim(), dateOfBirth, admissionDate, address } as FormValues,
         {
           onSuccess: () => {
             notify.success("Podaci pacijenta su izmenjeni.");
@@ -154,9 +156,26 @@ export default function AddPatientDialog({ open, onClose, patient }: { open: boo
         <Field label="Adresa (nije obavezno)" htmlFor={id("address")} error={errors.address?.message} className="sm:col-span-2">
           <Input id={id("address")} invalid={!!errors.address} {...register("address")} />
         </Field>
-        <Field label="Kontakt osoba" htmlFor={id("contact")} hint="Ime i telefon člana porodice (opciono)." className="sm:col-span-2">
-          <Input id={id("contact")} {...register("contactPerson")} placeholder="npr. Jovan Jovanović, 064 123 4567" />
-        </Field>
+        {editing ? (
+          // Isti podatak se ne unosi na dva mesta: kontakt osoba = prvi hitni kontakt iz kartona
+          <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/[0.03] dark:text-gray-400 sm:col-span-2">
+            Kontakt osoba{patient?.contactPerson ? <> (<strong className="font-medium text-gray-800 dark:text-white/85">{patient.contactPerson}</strong>)</> : ""} se menja na jednom mestu — u kartonu, odeljak „Porodica i kontakti”.{" "}
+            <button
+              type="button"
+              className="font-medium text-brand-600 hover:underline dark:text-brand-400"
+              onClick={() => {
+                onClose();
+                navigate(`${paths.patient(patient!._id)}?tab=social&social=profile`);
+              }}
+            >
+              Otvori karton
+            </button>
+          </p>
+        ) : (
+          <Field label="Kontakt osoba" htmlFor={id("contact")} hint="Ime i telefon člana porodice (opciono)." className="sm:col-span-2">
+            <Input id={id("contact")} {...register("contactPerson")} placeholder="npr. Jovan Jovanović, 064 123 4567" />
+          </Field>
+        )}
       </form>
     </Dialog>
   );
