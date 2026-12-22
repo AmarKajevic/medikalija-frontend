@@ -26,7 +26,8 @@ import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import SocialProfileCard from "@features/social/ui/SocialProfileCard";
 import SocialFormsPanel from "@features/social/ui/SocialFormsPanel";
 import SocialSectionTabs from "@features/social/ui/SocialSectionTabs";
-import DossierSwitch from "@features/social/ui/DossierSwitch";
+import DossierSwitch, { type DossierPart } from "@features/social/ui/DossierSwitch";
+import DossierSummary from "@features/social/ui/DossierSummary";
 import PatientHeader from "@features/patients/ui/profile/PatientHeader";
 import SpecificationSummaryCard from "@features/patients/ui/profile/SpecificationSummaryCard";
 import PatientActivity from "@features/patients/ui/profile/PatientActivity";
@@ -149,6 +150,7 @@ export default function PatientPage() {
   const discharged = !!patient.dischargeDate;
   const canSchedule = hasRole(role, SCHEDULER_ROLES) && !discharged;
   const canWriteSocial = hasRole(role, SOCIAL_WRITE_ROLES);
+  const openDossier = (part: DossierPart) => setParams({ tab: "social", social: "documents", dosije: part === "assessment" ? "procena" : "prijem" }, { replace: true });
 
   const headerActions =
     role === "doctor" ? (
@@ -254,7 +256,7 @@ export default function PatientPage() {
           {socialSection === "documents" && (
             // Dosije bez bočne kolone: obrasci zauzimaju celu širinu (termini su u kalendaru)
             <div className="min-w-0 space-y-4">
-                <DossierSwitch value={dossierPart} onChange={(v) => setParams({ tab: "social", social: "documents", dosije: v === "assessment" ? "procena" : "prijem" }, { replace: true })} />
+                <DossierSwitch value={dossierPart} onChange={openDossier} />
                 <SocialFormsPanel
                   key={dossierPart}
                   patientId={patient._id}
@@ -266,7 +268,20 @@ export default function PatientPage() {
                 />
             </div>
           )}
-          {socialSection === "profile" && <SocialProfileCard patientId={patient._id} canWrite={canWriteSocial} />}
+          {socialSection === "profile" && (
+            // Karton sa bočnim pregledom dosijea: šta je urađeno vidi se odmah, a klik vodi na obrazac
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+              <SocialProfileCard patientId={patient._id} canWrite={canWriteSocial} />
+              <aside className="xl:sticky xl:top-20" aria-label="Pregled dosijea">
+                <DossierSummary
+                  patientId={patient._id}
+                  active={!discharged}
+                  onOpen={openDossier}
+                  onEdit={canWriteSocial ? (t, key) => setParams({ tab: "social", social: "profile", edit: t, ...(key ? { field: key } : {}) }, { replace: true }) : undefined}
+                />
+              </aside>
+            </div>
+          )}
           {socialSection === "notes" && <SocialCard patientId={patient._id} canWrite={canWriteSocial} onNew={() => setDialog("socialNote")} />}
         </div>
       )}

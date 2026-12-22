@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { LuCheck, LuCircleAlert, LuCopy, LuMail, LuSend, LuUser } from "react-icons/lu";
+import { FaViber } from "react-icons/fa";
 import { api } from "@shared/api/api";
 import { serverMessage, useAuthConfig } from "@features/auth/model";
 import Dialog from "@shared/ui/dialog/Dialog";
@@ -234,14 +235,22 @@ export function LinkDialog({ link, title, person, email: knownEmail, onClose }: 
           <p className="text-sm text-gray-600 dark:text-gray-300">
             {link.emailSent ? (
               <>
-                Link je poslat mejlom osobi <strong>{person}</strong>. Možete ga i kopirati i poslati drugim putem.
+                Link je poslat mejlom osobi <strong>{person}</strong>. Ako mejl ne stigne (proverite i folder „Spam”), pošaljite ga Viberom.
               </>
             ) : (
               <>
-                Pošaljite ovaj link osobi <strong>{person}</strong> — porukom, Viberom ili lično. Otvara se na telefonu ili računaru.
+                Pošaljite link osobi <strong>{person}</strong> Viberom — poruka sa linkom je već spremna.
               </>
             )}
           </p>
+          {/* Jednim klikom: otvara Viber sa gotovom porukom, ostaje samo da se izabere osoba */}
+          <a
+            href={viberHref(link, person)}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#7360f2] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#5f4ed6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7360f2] focus-visible:ring-offset-2"
+          >
+            <FaViber className="h-5 w-5" aria-hidden />
+            Pošalji Viberom
+          </a>
           <div className="flex gap-2" data-no-translit>
             <Input ref={inputRef} readOnly value={link.url} aria-label="Link" onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
             <Button variant={copied ? "outline" : "primary"} startIcon={copied ? <LuCheck className="h-4 w-4" /> : <LuCopy className="h-4 w-4" />} onClick={copy}>
@@ -280,6 +289,20 @@ export function LinkDialog({ link, title, person, email: knownEmail, onClose }: 
       )}
     </Dialog>
   );
+}
+
+/** viber://forward otvara Viber (telefon ili računar) sa gotovom porukom; bira se samo kome ide */
+function viberHref(link: IssuedLink, person = "") {
+  const invite = link.url.includes("/invite/");
+  const until = new Date(link.expiresAt).toLocaleString("sr-Latn-RS", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const first = person.trim().split(/\s+/)[0] ?? "";
+  const text = [
+    `Zdravo${first ? ` ${first}` : ""},`,
+    invite ? "evo pozivnice za aplikaciju doma. Otvorite link i postavite svoju lozinku:" : "evo linka za novu lozinku u aplikaciji doma:",
+    link.url,
+    `Link važi do ${until} i može se iskoristiti samo jednom.`,
+  ].join("\n");
+  return `viber://forward?text=${encodeURIComponent(text)}`;
 }
 
 /** Gotova poruka sa linkom (kad server nema podešeno slanje mejlova) */

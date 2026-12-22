@@ -24,6 +24,8 @@ import {
   applicantIsSelf,
   formatAmountText,
   hasSpouse,
+  fillFromContact,
+  parentFirstName,
   PLACEMENT_LABEL,
   SEX_LABEL,
   SocialContact,
@@ -31,6 +33,7 @@ import {
   StaffRef,
 } from "@features/social/dossier";
 import SocialHealthFields from "./SocialHealthFields";
+import ContactPick from "./ContactPick";
 import PayerSelect from "./PayerSelect";
 
 /** Kartice unosa: osnovni, detaljni i socijalno-zdravstveni podaci (obrazac 4) */
@@ -107,6 +110,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
   const applicantIsObligor = profile.applicant.kind && !applicantIsSelf(profile.applicant.kind);
   const setContract = (patch: Partial<SocialProfileInput["contract"]>) => onProfile({ contract: { ...profile.contract, ...patch } });
   const firstContact = profile.contacts[0] ?? EMPTY_CONTACT;
+  const person = { name: "name", relation: "relation", address: "address", phone: "phone", email: "email" } as const;
   if (mode === "social") return <SocialHealthFields basics={basics} onBasics={onBasics} profile={profile} onProfile={onProfile} errors={errors} />;
   const setFirstContact = (patch: Partial<SocialContact>) =>
     onProfile({ contacts: profile.contacts.length ? profile.contacts.map((c, i) => (i === 0 ? { ...c, ...patch } : c)) : [{ ...EMPTY_CONTACT, emergency: true, ...patch }] });
@@ -187,9 +191,6 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
         <>
           <Group visible={show("personal")} title="Lični podaci">
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Ime jednog roditelja" htmlFor={f("parentName")}>
-                <Input {...text("parentName")} />
-              </Field>
               <Field label="Mesto rođenja" htmlFor={f("birthPlace")}>
                 <Input {...text("birthPlace")} />
               </Field>
@@ -287,7 +288,11 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
 
           <Group visible={show("origin")} title="Poreklo i porodično stanje" hint="Za obrasce 4 i 4.1 (socijalno-anamnestički list, opšti podaci).">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Prezime i ime oca" htmlFor={f("fatherName")}>
+              <Field
+                label="Prezime i ime oca"
+                htmlFor={f("fatherName")}
+                hint={parentFirstName(profile, basics.lastName) ? `„Ime jednog roditelja” u obrascima: ${parentFirstName(profile, basics.lastName)}` : "Iz njega se uzima „ime jednog roditelja” za obrasce (ako nema oca — iz imena majke)."}
+              >
                 <Input {...text("fatherName")} />
               </Field>
               {/* Desno od oca je prazno: majka i njeno devojačko prezime idu zajedno u sledeći red */}
@@ -327,6 +332,12 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
             {needsGuardian && (
               <div className="grid gap-4 sm:grid-cols-3">
+                <ContactPick
+                  role="staratelj"
+                  contacts={profile.contacts}
+                  current={profile.guardian.name}
+                  onPick={(c) => onProfile({ guardian: fillFromContact(profile.guardian, c, { name: "name", relation: "relation", phone: "phone", address: "address" }) })}
+                />
                 <Field label="Staratelj" htmlFor={f("g-name")}>
                   <Input id={f("g-name")} value={profile.guardian.name} onChange={(e) => onProfile({ guardian: { ...profile.guardian, name: e.target.value } })} />
                 </Field>
@@ -349,6 +360,12 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             )}
             <p className="text-xs text-gray-500 dark:text-gray-400">Osoba od poverenja (čl. 10a) — korisnik je sam bira za procenu, plan i ugovor, i može da je promeni.</p>
             <div className="grid gap-4 sm:grid-cols-3">
+              <ContactPick
+                role="osoba od poverenja"
+                contacts={profile.contacts}
+                current={profile.trustedPerson.name}
+                onPick={(c) => onProfile({ trustedPerson: fillFromContact(profile.trustedPerson, c, { name: "name", relation: "relation", phone: "phone" }) })}
+              />
               <Field label="Osoba od poverenja" htmlFor={f("t-name")}>
                 <Input id={f("t-name")} value={profile.trustedPerson.name} onChange={(e) => onProfile({ trustedPerson: { ...profile.trustedPerson, name: e.target.value } })} />
               </Field>
@@ -377,6 +394,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 {profile.applicant.kind === "self_relative" && (
                   <p className="text-xs text-gray-500 dark:text-gray-400 sm:col-span-3">Zahtev potpisuje korisnik; ovde upišite srodnika sa kojim je dogovoreno.</p>
                 )}
+                <ContactPick role="podnosilac zahteva" contacts={profile.contacts} current={profile.applicant.name} onPick={(c) => onProfile({ applicant: fillFromContact(profile.applicant, c, person) })} />
                 <Field label="Ime i prezime" htmlFor={f("ap-name")}>
                   <Input id={f("ap-name")} value={profile.applicant.name} onChange={(e) => setApplicant({ name: e.target.value })} />
                 </Field>
@@ -434,6 +452,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </Field>
             {profile.obligor.source === "other" && (
               <div className="grid gap-4 sm:grid-cols-3">
+                <ContactPick role="obveznik ugovora" contacts={profile.contacts} current={profile.obligor.name} onPick={(c) => onProfile({ obligor: fillFromContact(profile.obligor, c, person) })} />
                 <Field label="Ime i prezime" htmlFor={f("ob-name")}>
                   <Input id={f("ob-name")} value={profile.obligor.name} onChange={(e) => setObligor({ name: e.target.value })} />
                 </Field>
@@ -502,6 +521,12 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
               </div>
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-4">
+              <ContactPick
+                role="poverenik"
+                contacts={profile.contacts}
+                current={profile.trustee.name}
+                onPick={(c) => onProfile({ trustee: fillFromContact(profile.trustee, c, { name: "name", address: "address", phone: "phone" }) })}
+              />
               <Field label="Poverenik" htmlFor={f("tr-name")}>
                 <Input id={f("tr-name")} value={profile.trustee.name} onChange={(e) => onProfile({ trustee: { ...profile.trustee, name: e.target.value } })} />
               </Field>

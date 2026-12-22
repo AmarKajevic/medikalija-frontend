@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { LuX } from "react-icons/lu";
 
-type DialogSize = "sm" | "md" | "lg" | "xl" | "full";
+type DialogSize = "sm" | "md" | "lg" | "xl" | "2xl" | "full";
 
 interface DialogProps {
   open: boolean;
@@ -25,6 +25,7 @@ const sizeClasses: Record<DialogSize, string> = {
   md: "max-w-lg",
   lg: "max-w-3xl",
   xl: "max-w-5xl",
+  "2xl": "max-w-7xl",
   full: "max-w-[1760px] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)]",
 };
 

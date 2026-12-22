@@ -7,7 +7,8 @@ import type { MergeData } from "@features/social/dossier";
 import { admissionPackage, formById, formsFor, SOCIAL_FORMS } from "./catalog";
 import { BLANK, fillFormBuffer as fillForm, toFormScript } from "./fillForm";
 import { formStatus, missingFor } from "./status";
-import type { SocialDocument } from "@features/social/dossier";
+import { EMPTY_PROFILE, type SocialDocument, type SocialProfileInput } from "@features/social/dossier";
+import { draftMergeData } from "./draftData";
 
 const template = (id: string) => {
   const buf = readFileSync(resolve(__dirname, "../../../../public/social-forms", `${id}.docx`));
@@ -148,5 +149,42 @@ describe("stanje obrasca — šta je stvarno spremno", () => {
     expect(formStatus(decision, { data: data({ datum_otpusta: "1.11.2026." }), applicant: "", discharged: true }).missing).toEqual(["osnov prestanka smeštaja"]);
     expect(formStatus(death, { data: data({ datum_otpusta: "1.11.2026." }, { prestanak_6: true }), applicant: "", discharged: true }).inactive).toBe(true);
     expect(formStatus(death, { data: data({ datum_otpusta: "1.11.2026." }, { prestanak_7: true }), applicant: "", discharged: true })).toMatchObject({ tone: "success", label: "spremno" });
+  });
+});
+
+describe("stanje obrazaca iz nesačuvanog unosa", () => {
+  const basics = { name: "Mira", lastName: "Ilić", dateOfBirth: "1940-03-02", address: "Kralja Petra 5, Zemun" };
+  const statusOf = (id: string, profile: SocialProfileInput) => formStatus(formById(id)!, { data: draftMergeData(basics, "2026-12-01", profile), applicant: profile.applicant.kind, doc: null, discharged: false });
+
+  it("isti podaci kao na serveru: podnosilac korisnik koristi svoje ime i ličnu kartu", () => {
+    const profile: SocialProfileInput = { ...structuredClone(EMPTY_PROFILE), requestDate: "2026-11-20", payer: "svojom penzijom", idCardNumber: "012345678", applicant: { ...EMPTY_PROFILE.applicant, kind: "self" } };
+    expect(statusOf("f10-zahtev-korisnik", profile)).toMatchObject({ tone: "success", label: "spremno" });
+    expect(statusOf("f50-izjava-volje-korisnik", profile).tone).toBe("success");
+    // Odluka: mesto dolaska iz adrese, podnosilac je sam korisnik
+    expect(statusOf("f30-odluka-o-smestaju", profile).tone).toBe("success");
+  });
+
+  it("ugovor traži obveznika samo kad postoji, i izbor sobe i kategorije", () => {
+    const base: SocialProfileInput = { ...structuredClone(EMPTY_PROFILE), jmbg: "0203940715012", idCardNumber: "1", contract: { roomType: "double", categories: [1], priceEUR: 900, bankAccount: "" } };
+    const none = { ...base, applicant: { ...base.applicant, kind: "self" as const } };
+    expect(statusOf("f900-ugovor-o-smestaju", none).tone).toBe("success");
+    const relative = { ...base, applicant: { ...base.applicant, kind: "relative" as const, name: "Jovan Ilić" } };
+    expect(statusOf("f900-ugovor-o-smestaju", relative).missing).toEqual(["JMBG obveznika", "lična karta obveznika", "adresa obveznika", "telefon obveznika"]);
+    expect(statusOf("f900-ugovor-o-smestaju", { ...none, contract: { ...none.contract, roomType: "" } }).missing).toEqual(["kategorija sobe (čl. 2)"]);
+  });
+
+  it("ime jednog roditelja se ne kuca: izvodi se iz imena oca (ili majke)", () => {
+    const profile: SocialProfileInput = { ...structuredClone(EMPTY_PROFILE), fatherName: "Ilić Marko" };
+    expect(draftMergeData(basics, "2026-12-01", profile).fields.ime_roditelja).toBe("Marko");
+    expect(draftMergeData(basics, "2026-12-01", { ...profile, fatherName: "", motherName: "Ilić Ana" }).fields.ime_roditelja).toBe("Ana");
+    expect(statusOf("f20-prijemna-procena", profile).missing).not.toContain("ime oca ili majke");
+  });
+
+  it("hitni kontakt i delovi obrasca 4 iz socijalno-zdravstvenih podataka", () => {
+    const profile: SocialProfileInput = { ...structuredClone(EMPTY_PROFILE), contacts: [{ name: "Jovan", relation: "sin", phone: "", email: "", address: "", emergency: true, note: "" }], socialHealth: { ...EMPTY_PROFILE.socialHealth, mobility: "pokretna" } };
+    const missing = statusOf("f40-socijalno-anamnesticki-list", profile).missing;
+    expect(missing).not.toContain("koga obavestiti (hitni kontakt)");
+    expect(missing).not.toContain("pokretljivost (II.1)");
+    expect(missing).toContain("razlozi smeštaja (IV.2)");
   });
 });

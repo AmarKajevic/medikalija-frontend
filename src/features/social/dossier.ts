@@ -253,6 +253,35 @@ export function formatAmountText(value: string): string {
     return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   });
 }
+/** Ime iz "Prezime i ime": bez prezimena korisnika, inače bez prve reči (prezimena) */
+function firstNameOf(full: string | null | undefined, lastName: string) {
+  const words = (full ?? "").trim().split(/\s+/).filter(Boolean);
+  const own = words.filter((w) => w.toLocaleLowerCase("sr") !== lastName.trim().toLocaleLowerCase("sr"));
+  if (own.length && own.length < words.length) return own.join(" ");
+  return (words.length > 1 ? words.slice(1) : words).join(" ");
+}
+
+/**
+ * Ime jednog roditelja za obrasce: izvodi se iz imena oca (ili majke, ako otac nije upisan), da se
+ * ne kuca dvaput. Ranije ručno upisano ime važi samo dok otac i majka nisu uneti. Isto pravilo je na serveru.
+ */
+export function parentFirstName(p: { fatherName?: string | null; motherName?: string | null; parentName?: string | null } | null | undefined, lastName = "") {
+  return firstNameOf(p?.fatherName, lastName) || firstNameOf(p?.motherName, lastName) || (p?.parentName ?? "").trim();
+}
+
+/**
+ * Podaci lica iz kontakata u drugu ulogu (podnosilac, obveznik, staratelj…): `map` je polje uloge → polje
+ * kontakta. Ime se uvek prepisuje; ostalo samo kad ga kontakt ima, da se ne obriše već upisano.
+ */
+export function fillFromContact<T extends object>(target: T, contact: SocialContact, map: Partial<Record<keyof T, keyof SocialContact>>): T {
+  const out = { ...target } as Record<string, unknown>;
+  for (const [k, ck] of Object.entries(map) as Array<[string, keyof SocialContact]>) {
+    const v = String(contact[ck] ?? "").trim();
+    if (v || k === "name") out[k] = v;
+  }
+  return out as T;
+}
+
 export const applicantIsSelf = (kind?: string | null) => kind === "self" || kind === "self_relative";
 export const OBLIGOR_LABEL: Record<ObligorSource, string> = { "": "Isti kao podnosilac zahteva", other: "Drugo lice (upisati podatke)", none: "Nema obveznika — korisnik potpisuje sam" };
 /** Ugovor čl. 2 */
