@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useId, useState } from "react";
-import { LuFileText, LuLock, LuPencil, LuTrash2 } from "react-icons/lu";
+import { LuCopy, LuFileText, LuLock, LuPencil, LuTrash2, LuUndo2 } from "react-icons/lu";
 import Dialog, { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import Button from "@shared/ui/button/Button";
 import Badge from "@shared/ui/badge/Badge";
@@ -22,7 +22,9 @@ import {
   useFinalizeDocument,
   useReopenDocument,
   useSaveDocument,
+  useSocialDocuments,
 } from "@features/social/dossier";
+import { carryOver, previousDocument } from "@features/social/lib/carryOver";
 import { formForDoc } from "@features/social/forms/catalog";
 import { fetchFormTemplate, fillForm, formFileName } from "@features/social/forms/fillForm";
 import { missingFor } from "@features/social/forms/status";
@@ -95,6 +97,9 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
   const [unlocked, setUnlocked] = useState(false);
   const [preview, setPreview] = useState<{ file: Blob; missing: string[] } | null>(null);
   const [building, setBuilding] = useState(false);
+  // "Prepiši iz prethodne": stanje pre prepisivanja (za "Poništi") i datum dokumenta iz kog je prepisano
+  const [copied, setCopied] = useState<{ before: DocumentInput; from: string } | null>(null);
+  const { data: allDocs = [] } = useSocialDocuments(open && canWrite ? patientId : "");
   const isFinal = doc?.status === "final";
   const editingFinal = canWrite && isFinal && unlocked;
   const readOnly = !canWrite || (isFinal && !unlocked);
@@ -102,6 +107,12 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
   // Delovi iz ranijeg oblika dokumenta (čuvaju se, prikazuju se samo za čitanje)
   const legacy = Object.entries(form.sections).filter(([key, value]) => value?.trim() && !meta.sections.some((s) => s.key === key));
   const level = SUPPORT_LEVELS.find((l) => l.value === doc?.supportLevel);
+  const previous = !readOnly && !isFinal ? previousDocument(allDocs, type, doc?._id) : null;
+  const copyPrevious = () => {
+    if (!previous) return;
+    setCopied({ before: form, from: previous.date });
+    setForm(carryOver(form, previous, type, defaultSections(type, admissionDate)));
+  };
 
   // Pri otvaranju: podaci dokumenta (ne dira formu dok je otvorena)
   useEffect(() => {
@@ -111,6 +122,7 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
     const next = toInput(type, docProp, admissionDate);
     setInitial(next);
     setForm(next);
+    setCopied(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- samo pri otvaranju
   }, [open]);
 
@@ -271,6 +283,33 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
                 Zaključeno {formatDay(doc!.finalizedAt)}
                 {doc!.finalizedBy && ` · ${doc!.finalizedBy.name} ${doc!.finalizedBy.lastName}`}.{canWrite ? " Ako je nešto pogrešno uneto, kliknite „Izmeni”." : ""}
               </p>
+            )
+          )}
+          {copied ? (
+            <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-success-50 px-3 py-2 text-sm text-success-800 dark:bg-success-500/10 dark:text-success-300">
+              <span className="flex-1">Tekst je prepisan iz dokumenta od {formatDay(copied.from)}. Proverite ga i ispravite ono što se promenilo.</span>
+              <Button
+                size="xs"
+                variant="outline"
+                startIcon={<LuUndo2 className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setForm(copied.before);
+                  setCopied(null);
+                }}
+              >
+                Poništi
+              </Button>
+            </div>
+          ) : (
+            previous && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+                <span className="flex-1">
+                  Postoji prethodni dokument od {formatDay(previous.date)}. Prepišite njegov tekst pa ispravite samo ono što se promenilo.
+                </span>
+                <Button size="xs" startIcon={<LuCopy className="h-3.5 w-3.5" />} onClick={copyPrevious}>
+                  Prepiši iz prethodnog
+                </Button>
+              </div>
             )
           )}
           <fieldset disabled={readOnly} className="space-y-5">

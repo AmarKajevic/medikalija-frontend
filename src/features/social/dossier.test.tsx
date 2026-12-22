@@ -17,6 +17,8 @@ import { changedFields, deadlineState, fillFromContact, EMPTY_PROFILE, formatAmo
 import SocialProfileDialog from "./ui/SocialProfileDialog";
 import NewResidentDialog from "./ui/NewResidentDialog";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
+import SocialNoteDialog from "./ui/SocialNoteDialog";
+import { carryOver, previousDocument } from "./lib/carryOver";
 import SocialDocumentDialog from "./ui/SocialDocumentDialog";
 import SocialDeadlinesList from "./ui/SocialDeadlinesList";
 import { checkTemplate, fillTemplate } from "./lib/wordTemplate";
@@ -582,5 +584,51 @@ describe("jedno mesto unosa", () => {
     expect(body).not.toHaveProperty("contactPerson");
     await user.click(screen.getByRole("button", { name: "Otvori karton" }));
     expect(navigate).toHaveBeenCalledWith("/patients/p1?tab=social&social=profile");
+  });
+});
+
+describe("brži rad: prepisivanje i gotove rečenice", () => {
+  const prevDoc = (patch: Partial<SocialDocument> = {}) =>
+    ({ _id: "old", updatedAt: "x", type: "assessment", date: "2025-12-01T00:00:00.000Z", status: "final", sections: { needs: "Pomoć pri kupanju.", strengths: "Komunikativna." }, supportLevel: 0, participants: "korisnica, ćerka", goals: [], nextReview: null, author: null, finalizedBy: null, finalizedAt: null, scale: {}, ...patch }) as unknown as SocialDocument;
+
+  it("prethodni dokument: poslednji zaključen iste vrste; prijemna procena se ne ponavlja", () => {
+    const docs = [prevDoc(), prevDoc({ _id: "newer", date: "2026-06-01T00:00:00.000Z" }), prevDoc({ _id: "draft", status: "draft", date: "2026-12-01T00:00:00.000Z" })];
+    expect(previousDocument(docs, "assessment")!._id).toBe("newer");
+    expect(previousDocument(docs, "assessment", "newer")!._id).toBe("old");
+    expect(previousDocument([prevDoc({ type: "intake" })], "intake")).toBeNull();
+  });
+
+  it("prepisuje u prazna polja i uobičajeni tekst; upisano ostaje, datum se ne dira", () => {
+    const current = { date: "2026-12-20", sections: { needs: "", strengths: "Već upisano." }, supportLevel: 0, participants: "", goals: [], nextReview: "2027-12-20", scale: {} };
+    const out = carryOver(current, prevDoc(), "assessment");
+    expect(out.sections).toMatchObject({ needs: "Pomoć pri kupanju.", strengths: "Već upisano." });
+    expect(out.participants).toBe("korisnica, ćerka");
+    expect(out.date).toBe("2026-12-20");
+    expect(out.nextReview).toBe("2027-12-20");
+  });
+
+  it("nova procena: „Prepiši iz prethodnog” popunjava tekst, „Poništi” ga vraća", async () => {
+    api.get.mockImplementation(async (url: string) => (url.startsWith("/api/social/documents") ? { data: { documents: [prevDoc()] } } : { data: {} }));
+    const { user } = renderWithProviders(<SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="assessment" canWrite />);
+    await user.click(await screen.findByRole("button", { name: "Prepiši iz prethodnog" }));
+    expect(screen.getByDisplayValue("Pomoć pri kupanju.")).toBeInTheDocument();
+    expect(screen.getByText(/Tekst je prepisan iz dokumenta od 01.12.2025./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Poništi" }));
+    expect(screen.queryByDisplayValue("Pomoć pri kupanju.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Prepiši iz prethodnog" })).toBeInTheDocument();
+  });
+
+  it("list praćenja: naslov i vrsta su spremni, gotove rečenice se dodaju klikom", async () => {
+    api.post.mockResolvedValue({ data: { note: {} } });
+    const { user } = renderWithProviders(<SocialNoteDialog open onClose={vi.fn()} patientId="p1" patientName="Milica Jovanović" tracking />);
+    expect(screen.getByRole("dialog", { name: "Upis u list praćenja" })).toBeInTheDocument();
+    expect(screen.getByText("Socijalni karton · Milica Jovanović")).toBeInTheDocument();
+    expect(screen.getByLabelText("Naslov")).toHaveValue("Mesečno praćenje");
+    await user.click(screen.getByRole("button", { name: "+ Obavljen razgovor sa korisnikom." }));
+    await user.click(screen.getByRole("button", { name: "+ Korisnik je dobro raspoložen i adaptiran na uslove u domu." }));
+    expect(screen.getByLabelText("Beleška")).toHaveValue("Obavljen razgovor sa korisnikom. Korisnik je dobro raspoložen i adaptiran na uslove u domu.");
+    expect(screen.getByRole("button", { name: "✓ Obavljen razgovor sa korisnikom." })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/social-notes", expect.objectContaining({ patientId: "p1", category: "resident", title: "Mesečno praćenje" })));
   });
 });

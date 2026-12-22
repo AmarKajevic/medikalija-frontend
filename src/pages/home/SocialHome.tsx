@@ -7,21 +7,17 @@ import {
   LuClipboardCheck,
   LuFileText,
   LuFolderOpen,
-  LuHandHeart,
   LuIdCard,
-  LuNotebookPen,
   LuPlus,
   LuSearch,
-  LuTriangleAlert,
   LuUserPlus,
   LuUsers,
 } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { paths } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
-import StatCard from "@shared/ui/StatCard";
-import { Card, CardHeader } from "@shared/ui/card/Card";
 import Button from "@shared/ui/button/Button";
+import { Card, CardHeader } from "@shared/ui/card/Card";
 import Badge from "@shared/ui/badge/Badge";
 import Tabs from "@shared/ui/tabs/Tabs";
 import Avatar from "@shared/ui/avatar/Avatar";
@@ -38,9 +34,11 @@ import { newestFirst, usePatients } from "@features/patients/hooks/usePatients";
 import { useFollowUpDone, useSocialNotes } from "@features/social/model";
 import { DEADLINE_LABEL, useSocialDeadlines, type SocialDeadline } from "@features/social/dossier";
 import { buildSocialTasks, daysFrom, filterTasks, SocialTask, TaskFilter } from "@features/social/lib/tasks";
-import SocialNotesList from "@features/social/ui/SocialNotesList";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
+import { NurseIcon } from "@features/help/HelpMascot";
+import NextStepCard, { type NextAction } from "@features/social/home/NextStepCard";
+import { admissionPhases, PHASES, useSocialOverview } from "@features/social/home/overview";
 
 type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null; createdAt?: string; dossierNumber?: string };
 
@@ -57,20 +55,24 @@ const daysText = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "dan" :
 const stepLabel = (what: string, days: number) =>
   days < 0 ? `Kasni ${daysText(-days)}: ${what.toLowerCase()}` : days === 0 ? `${what}: danas` : days === 1 ? `${what}: sutra` : `${what} za ${daysText(days)}`;
 const dueTone = (days: number) => (days < 0 ? "error" : days <= 2 ? "warning" : "light") as "error" | "warning" | "light";
+/** Gde vodi stavka radne liste: stručni rok → dosije (procena), list praćenja i podsetnik → beleške */
+const taskLink = (t: SocialTask) => (t.kind === "deadline" && t.step !== "tracking" ? dossierLink(t.patient._id, "procena") : socialLink(t.patient._id, "notes"));
 
 // Početna za socijalnog radnika: lista korisnika (glavni deo — dosije i karton jednim klikom),
 // a sa strane šta kasni i šta je sledeće (rokovi po Pravilniku i podsetnici), termini i prečice.
 export default function SocialHome({ greeting, today }: { greeting: string; today: string }) {
   const { user } = useAuth();
   const [creating, setCreating] = useState(false);
+  // Mesečni list praćenja: upis odmah sa početne, bez odlaska na stranicu beleški
+  const [tracking, setTracking] = useState<SocialTask["patient"] | null>(null);
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<TaskFilter>("all");
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("active");
+  const overview = useSocialOverview();
 
   const followups = useSocialNotes({ followUp: "open", limit: 300 });
-  const recent = useSocialNotes({ limit: 5 });
   const deadlines = useSocialDeadlines();
   const patientsQuery = usePatients();
   const done = useFollowUpDone();
@@ -95,7 +97,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
 
   const tasks = useMemo(() => buildSocialTasks(deadlines.data ?? [], followups.data ?? [], DEADLINE_LABEL), [deadlines.data, followups.data]);
   const overdue = tasks.filter((t) => t.days < 0).length;
-  const thisWeek = tasks.filter((t) => t.days >= 0 && t.days <= 7).length;
   const shown = filterTasks(tasks, filter);
   const visible = showAll ? shown : shown.slice(0, 8);
   const tasksLoading = deadlines.isLoading || followups.isLoading;
@@ -112,6 +113,37 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
     return newestFirst(filtered);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
   }, [patients, listFilter, query]);
+
+  // Stanje dosijea po korisniku (napredak obrazaca) i faze prijema novih korisnika
+  const overviewBy = useMemo(() => new Map((overview.data ?? []).map((r) => [r.patientId, r])), [overview.data]);
+  const pendingAdmissions = newcomers
+    .map((p) => ({ p, phases: overviewBy.get(p._id) ? admissionPhases(overviewBy.get(p._id)!) : null }))
+    .filter((x) => x.phases?.current);
+
+  // Sledeći korak: rok koji kasni, pa prijem u toku, pa rok ove nedelje
+  const isTracking = (t: SocialTask) => t.kind === "deadline" && t.step === "tracking";
+  const taskAction = (t: SocialTask): NextAction => ({
+    title: `${t.title} — ${t.patient.lastName} ${t.patient.name}`,
+    detail: dueLabel(t.days),
+    ...(isTracking(t) ? { onClick: () => setTracking(t.patient) } : { to: taskLink(t) }),
+    urgent: t.days < 0,
+  });
+  const first = tasks[0];
+  const admission = pendingAdmissions[0];
+  const next: NextAction | null =
+    first && first.days < 0
+      ? taskAction(first)
+      : admission
+        ? {
+            title: `Prijem — ${admission.p.lastName} ${admission.p.name}`,
+            detail: PHASES.find((ph) => ph.key === admission.phases!.current)!.label.toLowerCase(),
+            to: dossierLink(admission.p._id, admission.phases!.current === "assessment" || admission.phases!.current === "plan" ? "procena" : "prijem"),
+            urgent: false,
+          }
+        : first && first.days <= 7
+          ? taskAction(first)
+          : null;
+
 
   const completeFollowUp = (t: SocialTask) =>
     t.noteId &&
@@ -134,12 +166,8 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Kasni" value={overdue} loading={tasksLoading} icon={<LuTriangleAlert />} tone={overdue ? "danger" : "default"} hint="rokovi i podsetnici" />
-        <StatCard label="U narednih 7 dana" value={thisWeek} loading={tasksLoading} icon={<LuBellRing />} tone={thisWeek ? "warning" : "default"} hint="rokovi i podsetnici" />
-        <StatCard label="Novi prijemi (30 dana)" value={newcomers.length} loading={patientsQuery.isLoading} icon={<LuUserPlus />} hint="papirologija za prijem" />
-        <StatCard label="Na smeštaju" value={active.length} loading={patientsQuery.isLoading} icon={<LuUsers />} to={paths.patients} />
-      </div>
+      {/* Jedan red: šta je sledeće najvažnije */}
+      <NextStepCard next={next} loading={tasksLoading} />
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1fr_420px]">
         <div className="min-w-0 space-y-6">
@@ -267,7 +295,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                 <Skeleton className="h-12" />
               </div>
             ) : shown.length === 0 ? (
-              <EmptyState compact icon={<LuCheck />} title={filter === "overdue" ? "Ništa ne kasni" : "Sve je urađeno"} description="Novi rokovi se pojavljuju sami posle prijema, procene i plana." />
+              <EmptyState compact icon={<NurseIcon size={36} />} title={filter === "overdue" ? "Ništa ne kasni 🎉" : "Sve je urađeno 🎉"} description="Novi rokovi se pojavljuju sami posle prijema, procene i plana." />
             ) : (
               <>
                 <ul className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -281,7 +309,9 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                       >
                         {t.kind === "deadline" ? <LuFileText className="h-4 w-4" /> : <LuBellRing className="h-4 w-4" />}
                       </span>
-                      <Link to={t.kind === "deadline" && t.step !== "tracking" ? dossierLink(t.patient._id, "procena") : socialLink(t.patient._id, "notes")} className="min-w-0 flex-1">
+                      {isTracking(t) ? (
+                        // List praćenja: klik odmah otvara upis (gotove rečenice), rok se posle sam pomeri
+                        <button type="button" onClick={() => setTracking(t.patient)} className="min-w-0 flex-1 text-left" aria-label={`Upiši u list praćenja: ${t.patient.lastName} ${t.patient.name}`}>
                         <p className="truncate text-sm font-medium text-gray-900 group-hover:text-brand-700 dark:text-white/90 dark:group-hover:text-brand-300">
                           {t.title} · {t.patient.lastName} {t.patient.name}
                         </p>
@@ -289,7 +319,18 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                           rok {formatDay(t.due.toISOString())}
                           {t.detail && ` · ${t.detail}`}
                         </p>
-                      </Link>
+                        </button>
+                      ) : (
+                        <Link to={taskLink(t)} className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-gray-900 group-hover:text-brand-700 dark:text-white/90 dark:group-hover:text-brand-300">
+                          {t.title} · {t.patient.lastName} {t.patient.name}
+                        </p>
+                        <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                          rok {formatDay(t.due.toISOString())}
+                          {t.detail && ` · ${t.detail}`}
+                        </p>
+                        </Link>
+                      )}
                       <Badge size="sm" color={dueTone(t.days)}>
                         {dueLabel(t.days)}
                       </Badge>
@@ -317,29 +358,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
             )}
           </Card>
 
-          {/* Prečice */}
-          <Card>
-            <CardHeader title="Brzi pristup" />
-            <div className="grid grid-cols-2 gap-2 p-4">
-              {[
-                { to: `${paths.social}?view=forms`, label: "Obrasci doma", hint: "prazni obrasci", icon: <LuFolderOpen /> },
-                { to: `${paths.social}?view=deadlines`, label: "Rokovi", hint: "svi korisnici", icon: <LuClipboardCheck /> },
-                { to: `${paths.social}?view=all`, label: "Sve beleške", hint: "socijalni karton", icon: <LuNotebookPen /> },
-                { to: paths.patients, label: "Korisnici", hint: "lista i karton", icon: <LuUsers /> },
-                { to: `${paths.social}?view=templates`, label: "Sopstveni šabloni", hint: "Word", icon: <LuFileText /> },
-                { to: paths.calendar, label: "Kalendar", hint: "termini", icon: <LuCalendarDays /> },
-              ].map((l) => (
-                <Link key={l.label} to={l.to} className="group flex items-center gap-2.5 rounded-xl border border-gray-200 p-3 transition hover:border-brand-300 hover:bg-brand-50/50 dark:border-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 group-hover:bg-brand-100 group-hover:text-brand-700 dark:bg-white/[0.06] dark:text-gray-300">{l.icon}</span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-gray-900 dark:text-white/90">{l.label}</span>
-                    <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{l.hint}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </Card>
-
           <Card>
             <CardHeader title="Narednih 7 dana" icon={<LuCalendarDays />} actions={<Link to={paths.calendar} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Kalendar</Link>} />
             {(events.data ?? []).length === 0 ? (
@@ -362,14 +380,11 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
             )}
           </Card>
 
-          <Card>
-            <CardHeader title="Nedavne beleške" icon={<LuHandHeart />} actions={<Link to={`${paths.social}?view=all`} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">Sve</Link>} />
-            <SocialNotesList notes={recent.data ?? []} loading={recent.isLoading} showPatient />
-          </Card>
         </div>
       </div>
 
       <SocialNoteDialog open={creating} onClose={() => setCreating(false)} />
+      <SocialNoteDialog open={!!tracking} onClose={() => setTracking(null)} patientId={tracking?._id} patientName={tracking ? `${tracking.name} ${tracking.lastName}` : undefined} tracking />
       <NewResidentDialog open={adding} onClose={() => setAdding(false)} />
     </>
   );

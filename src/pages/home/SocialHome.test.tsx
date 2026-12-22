@@ -52,20 +52,22 @@ describe("SocialHome", () => {
     api.get.mockImplementation(async (url: string) => {
       if (url.startsWith("/api/social/deadlines")) return { data: { deadlines: [{ patient: milica, kind: "assessment", due: `${iso(-2)}T00:00:00.000Z`, basis: "10 dana od prijema" }, { patient: milica, kind: "tracking", due: `${iso(20)}T00:00:00.000Z`, basis: "30 dana od prijema" }] } };
       if (url.startsWith("/api/social-notes")) return { data: { notes: url.includes("followUp=open") ? [note("n1", 1, "Pozvati CSR")] : [] } };
+      if (url.startsWith("/api/social/overview")) return { data: { overview: [{ patientId: "p1", filled: ["datum_zahteva", "podnosilac"], flags: { podnosilac_korisnik: true }, activities: 0, documents: [] }] } };
       if (url.startsWith("/api/patient")) return { data: { patients: [{ ...milica, admissionDate: `${iso(-5)}T00:00:00.000Z`, dischargeDate: null, dossierNumber: "SR-2026/087" }, { _id: "p2", name: "Stari", lastName: "Korisnik", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null }] } };
       return { data: {} };
     });
   });
 
   it("prikazuje šta kasni i šta je sledeće; rok vodi na procenu u dosijeu", async () => {
-    renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
     const list = (await screen.findByText("Procena · Jovanović Milica")).closest("ul")!;
     expect(within(list).getByText("kasni 2 dana")).toBeInTheDocument();
     expect(within(list).getByText("Pozvati CSR · Jovanović Milica")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Procena · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=procena");
     expect(screen.getByRole("button", { name: "Završi podsetnik: Pozvati CSR" })).toBeInTheDocument();
-    // List praćenja vodi na beleške korisnika
-    expect(screen.getByRole("link", { name: /List praćenja · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=notes");
+    // List praćenja: upis odmah sa početne (prozor sa gotovim rečenicama)
+    await user.click(screen.getByRole("button", { name: "Upiši u list praćenja: Jovanović Milica" }));
+    expect(await screen.findByRole("dialog", { name: "Upis u list praćenja" })).toBeInTheDocument();
   });
 
   it("lista korisnika: svi na smeštaju, pretraga, novi prijemi; dosije i karton jednim klikom", async () => {
@@ -99,4 +101,27 @@ describe("SocialHome", () => {
     await user.click(await screen.findByRole("button", { name: "Završi podsetnik: Pozvati CSR" }));
     expect(api.post).toHaveBeenCalledWith("/api/social-notes/n1/follow-up", { done: true });
   });
+});
+
+describe("SocialHome — kontrolna tabla", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/social/deadlines")) return { data: { deadlines: [{ patient: milica, kind: "assessment", due: `${iso(-2)}T00:00:00.000Z`, basis: "10 dana od prijema" }, { patient: milica, kind: "tracking", due: `${iso(20)}T00:00:00.000Z`, basis: "" }, { patient: { _id: "p2", name: "Stari", lastName: "Korisnik" }, kind: "review", due: `${iso(90)}T00:00:00.000Z`, basis: "" }] } };
+      if (url.startsWith("/api/social-notes")) return { data: { notes: [] } };
+      if (url.startsWith("/api/social/overview")) return { data: { overview: [{ patientId: "p1", filled: ["datum_zahteva", "podnosilac"], flags: { podnosilac_korisnik: true }, activities: 0, documents: [] }] } };
+      if (url.startsWith("/api/patient")) return { data: { patients: [{ ...milica, admissionDate: `${iso(-5)}T00:00:00.000Z`, dischargeDate: null }, { _id: "p2", name: "Stari", lastName: "Korisnik", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null }] } };
+      return { data: {} };
+    });
+  });
+
+  it("sledeći korak: rok koji kasni, jednim klikom u dosije", async () => {
+    renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    expect(screen.getByRole("heading", { name: "Dobar dan, Sanja" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Sledeći korak · kasni 2 dana.*Procena — Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=procena");
+    // Uprošćena početna: bez usklađenosti i mesečnog izveštaja
+    expect(screen.queryByText("Usklađenost sa Pravilnikom")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mesečni izveštaj" })).not.toBeInTheDocument();
+  });
+
 });
