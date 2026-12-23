@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { LuCopy, LuEllipsis, LuExternalLink, LuLogOut, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuCopy, LuEllipsis, LuExternalLink, LuHash, LuLogOut, LuPlus, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { hasRole, paths, PATIENT_EDIT_ROLES, PATIENT_PURGE_ROLES, SOCIAL_WRITE_ROLES } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -19,6 +19,7 @@ import { useDeletePatient } from "@features/patients/hooks/useDeletePatient";
 import PurgePatientDialog from "@features/patients/ui/PurgePatientDialog";
 import RemoveDuplicatesDialog from "@features/patients/ui/RemoveDuplicatesDialog";
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
+import DossierNumberDialog from "@features/social/ui/DossierNumberDialog";
 import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
 import { pages } from "@app/routeLoaders";
 
@@ -36,7 +37,7 @@ type PatientRow = {
   dossierNumber?: string;
 };
 
-type Filter = "active" | "discharged" | "all";
+type Filter = "active" | "preparing" | "discharged" | "all";
 
 const ageOf = (dob: string) => {
   const b = toCalendarDay(dob);
@@ -54,7 +55,7 @@ export default function PatientsPage() {
 
   const navigate = useNavigate();
   const { user } = useAuth();
-  // Korisnika unose uprava i socijalni radnik (osnovni ili detaljni podaci)
+  // Korisnika unose uprava i socijalni radnik
   const canAdd = hasRole(user?.role, SOCIAL_WRITE_ROLES);
   // Brisanje greškom/dvaput unetih korisnika: uprava i socijalni radnik
   const canDelete = hasRole(user?.role, PATIENT_EDIT_ROLES);
@@ -68,20 +69,32 @@ export default function PatientsPage() {
   const [toDelete, setToDelete] = useState<PatientRow | null>(null);
   const [toPurge, setToPurge] = useState<PatientRow | null>(null);
   const [toDischarge, setToDischarge] = useState<PatientRow | null>(null);
+  const [toNumber, setToNumber] = useState<PatientRow | null>(null);
 
   const addOpen = params.get("new") === "1";
   const setAddOpen = (open: boolean) => setParams(open ? { new: "1" } : {}, { replace: true });
 
   // Poslednji dodati prvi (ne zavisi od redosleda u odgovoru)
   const all = useMemo(() => newestFirst((data?.patients ?? []) as PatientRow[]), [data]);
+  // Socijalni radnik i uprava: na smeštaju su korisnici sa brojem dosijea, bez njega su "U pripremi"
+  // (dokumentacija za prijem još traje). Ostali vide sve aktivne zajedno.
+  const splitByDossier = canAdd;
+  const inFilter = (p: PatientRow, f: Filter) =>
+    f === "all"
+      ? true
+      : f === "discharged"
+        ? !!p.dischargeDate
+        : !p.dischargeDate && (!splitByDossier || (f === "active" ? !!p.dossierNumber?.trim() : !p.dossierNumber?.trim()));
   const counts = {
-    active: all.filter((p) => !p.dischargeDate).length,
+    active: all.filter((p) => inFilter(p, "active")).length,
+    preparing: all.filter((p) => inFilter(p, "preparing")).length,
     discharged: all.filter((p) => p.dischargeDate).length,
     all: all.length,
   };
   const rows = useMemo(
-    () => all.filter((p) => (filter === "all" ? true : filter === "active" ? !p.dischargeDate : !!p.dischargeDate)),
-    [all, filter]
+    () => all.filter((p) => inFilter(p, filter)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inFilter zavisi samo od splitByDossier
+    [all, filter, splitByDossier]
   );
 
   const columns: Column<PatientRow>[] = [
@@ -92,7 +105,26 @@ export default function PatientsPage() {
             id: "dossier",
             header: "Broj dosijea",
             sortValue: (p: PatientRow) => p.dossierNumber || null,
-            cell: (p: PatientRow) => <span className="whitespace-nowrap font-medium tabular-nums text-gray-900 dark:text-white">{p.dossierNumber || <span className="font-normal text-gray-400">—</span>}</span>,
+            cell: (p: PatientRow) =>
+              p.dossierNumber ? (
+                <span className="whitespace-nowrap font-medium tabular-nums text-gray-900 dark:text-white">{p.dossierNumber}</span>
+              ) : p.dischargeDate ? (
+                <span className="text-gray-400">—</span>
+              ) : (
+                // Upis broja odmah iz liste (bez otvaranja kartona)
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setToNumber(p);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  aria-label={`Upiši broj dosijea: ${p.name} ${p.lastName}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-dashed border-gray-300 px-2 py-1 text-xs font-medium text-brand-600 hover:border-brand-400 hover:bg-brand-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-brand-500/10"
+                >
+                  <LuPlus className="h-3.5 w-3.5" /> Upiši
+                </button>
+              ),
           } satisfies Column<PatientRow>,
         ]
       : []),
@@ -133,6 +165,8 @@ export default function PatientsPage() {
       cell: (p) =>
         p.dischargeDate ? (
           <Badge size="sm" color="light">Otpušten {formatDay(p.dischargeDate)}</Badge>
+        ) : splitByDossier && !p.dossierNumber?.trim() ? (
+          <Badge size="sm" color="warning" dot>U pripremi</Badge>
         ) : (
           <Badge size="sm" color="success" dot>Na smeštaju</Badge>
         ),
@@ -162,6 +196,7 @@ export default function PatientsPage() {
             )}
             items={[
               { label: "Otvori profil", icon: <LuExternalLink />, to: paths.patient(p._id) },
+              ...(canAdd ? [{ label: p.dossierNumber ? "Izmeni broj dosijea" : "Upiši broj dosijea", icon: <LuHash />, onClick: () => setToNumber(p) }] : []),
               // Otpust (datum otpusta) — isto kao na profilu korisnika
               ...(canDelete && !p.dischargeDate ? [{ label: "Otpusti pacijenta", icon: <LuLogOut />, onClick: () => setToDischarge(p) }] : []),
               // Admin i socijalni radnik brišu trajno sa svim podacima (uz potvrdu); glavna sestra samo greškom unete, bez dokumentacije
@@ -217,6 +252,7 @@ export default function PatientsPage() {
         onChange={setFilter}
         items={[
           { value: "active", label: "Na smeštaju", count: counts.active },
+          ...(splitByDossier ? [{ value: "preparing" as const, label: "U pripremi", count: counts.preparing }] : []),
           { value: "discharged", label: "Otpušteni", count: counts.discharged },
           { value: "all", label: "Svi", count: counts.all },
         ]}
@@ -235,7 +271,7 @@ export default function PatientsPage() {
           searchPlaceholder="Pretraži po broju dosijea, imenu, kontaktu..."
           empty={{
             icon: <LuUsers />,
-            title: filter === "discharged" ? "Nema otpuštenih korisnika" : "Još nema korisnika",
+            title: filter === "discharged" ? "Nema otpuštenih korisnika" : filter === "preparing" ? "Nema korisnika u pripremi" : "Još nema korisnika",
             description: canAdd && filter !== "discharged" ? "Dodajte prvog korisnika da biste počeli." : undefined,
             action:
               canAdd && filter !== "discharged" ? (
@@ -248,6 +284,7 @@ export default function PatientsPage() {
       )}
 
       {canAdd && <NewResidentDialog open={addOpen} onClose={() => setAddOpen(false)} />}
+      {canAdd && <DossierNumberDialog patient={toNumber} onClose={() => setToNumber(null)} />}
       {canDelete && toDischarge && <DischargeDialog open onClose={() => setToDischarge(null)} patient={toDischarge} />}
       {canPurge && <PurgePatientDialog open={!!toPurge} onClose={() => setToPurge(null)} patient={toPurge} />}
 

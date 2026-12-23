@@ -57,7 +57,15 @@ export default function PatientHeader({ patient, canManage, canViewSchedule = ca
   ];
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900 sm:p-6">
+    // Boja na prvi pogled: zeleno — na smeštaju, sivo — otpušten
+    <div
+      data-status={discharged ? "discharged" : "active"}
+      className={`rounded-xl border-2 p-5 shadow-theme-xs sm:p-6 ${
+        discharged
+          ? "border-gray-400 bg-gray-200 dark:border-gray-600 dark:bg-gray-800"
+          : "border-success-400 bg-success-50 dark:border-success-500/60 dark:bg-success-500/10"
+      }`}
+    >
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <Avatar name={patient.name} lastName={patient.lastName} size="lg" />
@@ -67,7 +75,7 @@ export default function PatientHeader({ patient, canManage, canViewSchedule = ca
                 {patient.name} {patient.lastName}
               </h1>
               {discharged ? (
-                <Badge size="sm" color="light">Otpušten {formatDay(patient.dischargeDate)}</Badge>
+                <Badge size="sm" color="dark">Otpušten {formatDay(patient.dischargeDate)}</Badge>
               ) : (
                 <Badge size="sm" color="success" dot>Na smeštaju</Badge>
               )}

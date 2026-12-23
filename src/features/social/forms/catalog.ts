@@ -96,7 +96,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     title: "List o socijalno-anamnestičkim podacima",
     group: "admission",
     script: "cyrillic",
-    // Ceo list se unosi u kartonu, kartica "Socijalno-zdravstveni podaci"
+    // Ceo list se unosi u kartonu, kartica "Socijalno-anamnestički podaci"
     source: "data",
     profileTab: "social",
     requires: [

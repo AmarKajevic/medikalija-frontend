@@ -18,11 +18,14 @@ import SocialProfileDialog from "./ui/SocialProfileDialog";
 import NewResidentDialog from "./ui/NewResidentDialog";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
 import SocialNoteDialog from "./ui/SocialNoteDialog";
+import DossierNumberDialog from "./ui/DossierNumberDialog";
 import { carryOver, previousDocument } from "./lib/carryOver";
 import SocialDocumentDialog from "./ui/SocialDocumentDialog";
 import SocialDeadlinesList from "./ui/SocialDeadlinesList";
 import { checkTemplate, fillTemplate } from "./lib/wordTemplate";
 import { notify } from "@shared/lib/notify";
+import { FIELD_TARGETS, tabFor } from "./forms/fieldTargets";
+import { SOCIAL_FORMS } from "./forms/catalog";
 
 /** Ispravan JMBG od prvih 12 cifara */
 function jmbgFrom(first12: string) {
@@ -80,8 +83,8 @@ describe("podaci korisnika", () => {
     const { user } = renderWithProviders(<SocialProfileDialog open onClose={vi.fn()} patient={patient} profile={profile} />);
 
     await user.type(screen.getByLabelText(/JMBG/), MILICA_JMBG);
-    expect(screen.getByLabelText("Datum rođenja")).toHaveValue("15.03.1938");
-    expect(screen.getByLabelText("Pol")).toHaveValue("Ž");
+    expect(screen.getByLabelText("4. Datum i mesto rođenja:")).toHaveValue("15.03.1938");
+    expect(screen.getByLabelText("Pol:")).toHaveValue("Ž");
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
 
     expect(api.patch).toHaveBeenCalledWith("/api/social/profile/p1", {
@@ -96,16 +99,16 @@ describe("podaci korisnika", () => {
     const { user } = renderWithProviders(<SocialProfileDialog open onClose={onClose} patient={{ ...patient, dateOfBirth: "1940-01-01T00:00:00.000Z" }} profile={null} />);
     await user.type(screen.getByLabelText(/JMBG/), MILICA_JMBG);
     // Ispravan JMBG zamenjuje datum rođenja; ručna promena posle toga se ne slaže
-    expect(screen.getByLabelText("Datum rođenja")).toHaveValue("15.03.1938");
-    await user.clear(screen.getByLabelText("Datum rođenja"));
-    await user.type(screen.getByLabelText("Datum rođenja"), "01.01.1940");
+    expect(screen.getByLabelText("4. Datum i mesto rođenja:")).toHaveValue("15.03.1938");
+    await user.clear(screen.getByLabelText("4. Datum i mesto rođenja:"));
+    await user.type(screen.getByLabelText("4. Datum i mesto rođenja:"), "01.01.1940");
     await user.tab();
     expect(screen.getByText("Ne slaže se sa JMBG-om.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
     expect(api.patch).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: /Uzmi iz JMBG-a/ }));
-    expect(screen.getByLabelText("Datum rođenja")).toHaveValue("15.03.1938");
+    expect(screen.getByLabelText("4. Datum i mesto rođenja:")).toHaveValue("15.03.1938");
 
     await user.click(screen.getByRole("button", { name: "Otkaži" }));
     expect(onClose).not.toHaveBeenCalled();
@@ -133,17 +136,40 @@ describe("karton po odeljcima", () => {
     expect(screen.queryByRole("tab", { name: "Detaljni podaci" })).not.toBeInTheDocument();
   });
 
-  it("karton: obojeni odeljci, svaki sa svojim dugmetom Izmeni", async () => {
+  it("karton: bez izmene po odeljcima; šta nedostaje je narandžasto i vodi pravo na polje", async () => {
     api.get.mockResolvedValue({ data: { patient, profile: null } });
     const { default: SocialProfileCard } = await import("./ui/SocialProfileCard");
     const { user } = renderWithProviders(<SocialProfileCard patientId="p1" canWrite />);
-    for (const title of ["Lični podaci", "Poreklo i porodično stanje", "Prijem", "Smeštaj i prihodi", "Porodica i kontakti"]) {
-      expect(await screen.findByRole("button", { name: `Izmeni: ${title}` })).toBeInTheDocument();
+    const box = within(await screen.findByRole("region", { name: "Nedostaje u kartonu" }));
+    expect(screen.queryByRole("button", { name: "Izmeni: Lični podaci" })).not.toBeInTheDocument();
+    // Pregled podataka po odeljcima više se ne prikazuje u kartonu
+    expect(screen.queryByText("Lični podaci")).not.toBeInTheDocument();
+    expect(screen.queryByText("Poreklo i porodično stanje")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Izmeni: Porodica i kontakti" })).not.toBeInTheDocument();
+    for (const label of ["datum rođenja", "adresa", "JMBG", "LBO", "osnov smeštaja", "poslovna sposobnost", "kontakt porodice", "zaduženi zaposleni"]) {
+      expect(box.getByRole("button", { name: `Izmeni: ${label}` })).toBeInTheDocument();
     }
-    await user.click(screen.getByRole("button", { name: "Izmeni: Porodica i kontakti" }));
-    const dialog = screen.getByRole("dialog", { name: "Izmena: Porodica i kontakti" });
-    expect(within(dialog).getByRole("button", { name: /Dodaj kontakt/ })).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/JMBG/)).not.toBeInTheDocument();
+    // Prazan karton: prikazuje se sve što traže obrasci, ne samo osnovni podaci (bez ponavljanja)
+    const labels = box.getAllByRole("button").map((b) => b.textContent);
+    expect(labels.length).toBeGreaterThan(15);
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const label of ["ko podnosi zahtev", "ime oca", "bračni status", "socijalni status", "osnov osiguranja", "pokretljivost (II.1)"]) {
+      expect(box.getByRole("button", { name: `Izmeni: ${label}` })).toBeInTheDocument();
+    }
+
+    await user.click(box.getByRole("button", { name: "Izmeni: JMBG" }));
+    expect(screen.getByRole("tab", { name: "Socijalno-anamnestički podaci" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByLabelText("JMBG:")).toHaveFocus(), { timeout: 4000 });
+    await user.click(screen.getByRole("button", { name: "Otkaži" }));
+
+    // Podatak koji je samo u "Prijem i ugovor" otvara tu karticu
+    await user.click(box.getByRole("button", { name: "Izmeni: zaduženi zaposleni" }));
+    expect(screen.getByRole("tab", { name: "Prijem i ugovor" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByLabelText("Zaduženi zaposleni iz delokruga svog rada")).toHaveFocus(), { timeout: 4000 });
+    await user.click(screen.getByRole("button", { name: "Otkaži" }));
+
+    await user.click(box.getByRole("button", { name: "Izmeni: kontakt porodice" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Dodaj lice" })).toHaveFocus(), { timeout: 4000 });
   });
 });
 
@@ -181,23 +207,36 @@ describe("dosije", () => {
 });
 
 describe("novi korisnik", () => {
-  it("osnovni podaci: obavezni ime, prezime i datum prijema; čuva se samo uneto", async () => {
+  it("počinje socijalno-anamnestičkim podacima (DS-2); obavezni ime, prezime i datum prijema; čuva se samo uneto", async () => {
     api.post.mockResolvedValue({ data: { patient: { ...patient, _id: "new" }, profile: {} } });
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "Socijalno-anamnestički podaci" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Prijem i ugovor" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Osnovni podaci" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Detaljni podaci" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Datum prijema u dom:")).toBeInTheDocument();
+    expect(screen.getByLabelText("Broj dosijea:")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Prijem i ugovor" }));
     await user.click(screen.getByRole("button", { name: "Sačuvaj korisnika" }));
-    expect(screen.getByText("Unesite ime.")).toBeInTheDocument();
+    // Fali ime i prezime: vraća na prvu karticu
+    expect(screen.getByRole("tab", { name: "Socijalno-anamnestički podaci" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Unesite prezime.")).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText("Ime"), "Milica");
     await user.type(screen.getByLabelText("Prezime"), "Jovanović");
-    await user.type(screen.getByLabelText("Kontakt porodice"), "Jovan Jovanović");
-    await user.type(screen.getByLabelText("Telefon"), "064 123");
+    await user.type(screen.getByLabelText("Ime"), "Milica");
+    await user.click(screen.getByRole("button", { name: "Dodaj lice" }));
+    await user.type(screen.getByLabelText("Posetilac 1 — prezime i ime"), "Jovan Jovanović");
+    await user.type(screen.getByLabelText("Posetilac 1 — telefon"), "064 123");
+    // Srodnik može imati i drugi broj telefona
+    await user.type(screen.getByLabelText("Posetilac 1 — drugi telefon"), "011 456");
     await user.click(screen.getByRole("button", { name: "Sačuvaj korisnika" }));
 
     const [url, body] = api.post.mock.calls[0]!;
     expect(url).toBe("/api/social/residents");
     expect(body.patient).toMatchObject({ name: "Milica", lastName: "Jovanović", dateOfBirth: "", address: "" });
-    expect(body.profile).toEqual({ contacts: [expect.objectContaining({ name: "Jovan Jovanović", phone: "064 123", emergency: true })] });
+    expect(body.profile).toEqual({ contacts: [expect.objectContaining({ name: "Jovan Jovanović", phone: "064 123", phone2: "011 456" })] });
     expect(navigate).toHaveBeenCalledWith("/patients/new?tab=social&social=documents");
     expect(localStorage.length).toBe(0);
   });
@@ -210,28 +249,29 @@ describe("novi korisnik", () => {
     expect(panel.queryByText("Zahtev za prijem")).not.toBeInTheDocument();
     expect(panel.getByText("piše se u dosijeu, posle čuvanja")).toBeInTheDocument();
 
-    // Podatak iz obrasca 4.1 → kartica "Detaljni podaci", fokus na JMBG
+    // JMBG je u DS-2: i sa kartice "Prijem i ugovor" vodi tamo
+    await user.click(screen.getByRole("tab", { name: "Prijem i ugovor" }));
     const opsti = within(panel.getByText("Opšti podaci o korisniku").closest("li")!);
     await user.click(opsti.getByRole("button", { name: "JMBG" }));
-    expect(screen.getByRole("tab", { name: "Detaljni podaci" })).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(screen.getByLabelText("JMBG")).toHaveFocus());
+    expect(screen.getByRole("tab", { name: "Socijalno-anamnestički podaci" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByLabelText("JMBG:")).toHaveFocus(), { timeout: 4000 });
 
-    // Obrazac 4 → kartica socijalno-zdravstvenih podataka, prvo polje koje fali (otac)
+    // Obrazac 4 → prvo polje koje fali (otac)
     await user.click(panel.getByRole("button", { name: /List o socijalno-anamnestičkim podacima/ }));
-    expect(screen.getByRole("tab", { name: "Socijalno-zdravstveni podaci" })).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(screen.getByLabelText("2. Prezime i ime oca:")).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("2. Prezime i ime oca:")).toHaveFocus(), { timeout: 4000 });
     await user.click(within(panel.getByText("List o socijalno-anamnestičkim podacima").closest("li")!).getByRole("button", { name: "pokretljivost (II.1)" }));
-    await waitFor(() => expect(screen.getByLabelText("1. Pokretljivost:")).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("1. Pokretljivost:")).toHaveFocus(), { timeout: 4000 });
     await user.type(screen.getByLabelText("1. Pokretljivost:"), "pokretna");
     expect(panel.queryByRole("button", { name: "pokretljivost (II.1)" })).not.toBeInTheDocument();
   });
 
-  it("isto lice se ne kuca dvaput: kontakt porodice jednim klikom postaje podnosilac zahteva", async () => {
+  it("isto lice se ne kuca dvaput: lice iz DS-2 jednim klikom postaje podnosilac zahteva", async () => {
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    await user.type(screen.getByLabelText("Kontakt porodice"), "Jovan Ilić");
-    await user.type(screen.getByLabelText("Srodstvo"), "sin");
-    await user.type(screen.getByLabelText("Telefon"), "064 111");
-    await user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
+    await user.click(screen.getByRole("button", { name: "Dodaj lice" }));
+    await user.type(screen.getByLabelText("Posetilac 1 — prezime i ime"), "Jovan Ilić");
+    await user.type(screen.getByLabelText("Posetilac 1 — srodstvo"), "sin");
+    await user.type(screen.getByLabelText("Posetilac 1 — telefon"), "064 111");
+    await user.click(screen.getByRole("tab", { name: "Prijem i ugovor" }));
     await user.selectOptions(screen.getByLabelText("Zahtev podnosi"), "relative");
     await user.click(screen.getByRole("button", { name: "Jovan Ilić (sin) — upiši kao: podnosilac zahteva" }));
     const group = within(screen.getByRole("group", { name: "Prijem i podnosilac zahteva" }));
@@ -241,45 +281,75 @@ describe("novi korisnik", () => {
     expect(screen.getByRole("button", { name: "Jovan Ilić (sin) — upiši kao: podnosilac zahteva" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("detaljni podaci prikazuju sve grupe; nedovršen unos se pamti i vraća", async () => {
+  it("„Prijem i ugovor” nema ono što je već u DS-2; broj dosijea i ugovora su na kraju; nedovršen unos se pamti", async () => {
     const first = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    expect(screen.queryByLabelText("Poslovna sposobnost")).not.toBeInTheDocument();
-    await first.user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
-    expect(screen.getByLabelText("Poslovna sposobnost")).toBeInTheDocument();
-    // Ime jednog roditelja se ne kuca posebno: izvodi se iz imena oca
-    expect(screen.queryByLabelText("Ime jednog roditelja")).not.toBeInTheDocument();
-    await first.user.type(screen.getByLabelText("Prezime i ime oca"), "Ilić Marko");
-    expect(screen.getByText("„Ime jednog roditelja” u obrascima: Marko")).toBeInTheDocument();
-    await first.user.clear(screen.getByLabelText("Prezime i ime oca"));
     await first.user.type(screen.getByLabelText("Ime"), "Mira");
+    await first.user.click(screen.getByRole("tab", { name: "Prijem i ugovor" }));
+    for (const dup of ["JMBG", "Socijalni status", "Prezime i ime oca", "Poslovna sposobnost", "Redovna lična primanja (iznos)"]) {
+      expect(screen.queryByLabelText(dup)).not.toBeInTheDocument();
+    }
+    expect(screen.getByLabelText("Zahtev podnosi")).toBeInTheDocument();
+    expect(screen.getByLabelText("Osoba od poverenja")).toBeInTheDocument();
+    // Dok se ne izabere ko podnosi zahtev, ispod obveznika nema poruke koja to pretpostavlja
+    expect(screen.queryByText(/Zahtev podnosi sam korisnik/)).not.toBeInTheDocument();
+    await first.user.selectOptions(screen.getByLabelText("Zahtev podnosi"), "self");
+    expect(screen.getByText(/Zahtev podnosi sam korisnik/)).toBeInTheDocument();
+    const later = within(screen.getByRole("group", { name: "Upisuje se naknadno" }));
+    expect(later.getByLabelText("Broj ugovora")).toBeInTheDocument();
+    // Broj dosijea je na početku DS-2, pored datuma prijema (nije među podacima koji se upisuju naknadno)
+    expect(later.queryByLabelText("Broj dosijea")).not.toBeInTheDocument();
+    await first.user.type(later.getByLabelText("Broj ugovora"), "112/2026");
     first.unmount();
 
     renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
     expect(screen.getByText("Vraćen je nesačuvan unos sa ovog računara.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Ime")).toHaveValue("Mira");
-    expect(screen.getByRole("tab", { name: "Detaljni podaci" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Prijem i ugovor" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Broj ugovora")).toHaveValue("112/2026");
   });
 
-  it("socijalno-zdravstveni podaci: stavke redom kao obrazac 4, opšti podaci zajednički sa detaljnim", async () => {
+  it("DS-2: stavke redom kao obrazac 4; školska sprema, TNP i privremeno starateljstvo iz liste; LBO pored osiguranja", async () => {
     api.post.mockResolvedValue({ data: { patient: { _id: "p9", name: "Mira", lastName: "Ilić" }, profile: {} } });
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "Socijalno-zdravstveni podaci" }));
     for (const part of ["I. Opšti podaci:", "II. Zdravstveno stanje:", "III. Porodično stanje:", "IV. Podaci u vezi smeštaja u dom:", "V. Mišljenje i odluka komisije za prijem:"]) {
       expect(screen.getByRole("heading", { name: part })).toBeInTheDocument();
     }
     await user.type(screen.getByLabelText("Prezime"), "Ilić");
     await user.type(screen.getByLabelText("Ime"), "Mira");
     await user.type(screen.getByLabelText("2. Prezime i ime oca:"), "Ilić Marko");
+    const education = screen.getByLabelText("9. Školska sprema:");
+    expect(within(education).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Nije uneto",
+      "Bez škole",
+      "Osnovna škola (OŠ)",
+      "Srednja stručna sprema (SSS)",
+      "Visoka stručna sprema (VSS)",
+    ]);
+    await user.selectOptions(education, "Srednja stručna sprema (SSS)");
+    // Osnov osiguranja je obično polje (upisuje se broj); socijalni status ga ne menja
+    await user.selectOptions(screen.getByLabelText("10. Socijalni status:"), "TNP (tuđa nega i pomoć)");
+    expect(screen.getByLabelText("11. Zdravstveno osiguranje-osnov:")).toHaveValue("");
+    await user.type(screen.getByLabelText("11. Zdravstveno osiguranje-osnov:"), "18");
+    expect(screen.queryByLabelText("Datum rešenja o starateljstvu:")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("5. Da li je korisnik lišen poslovne sposobnosti, čijom odlukom i broj rešenja:"), "privremeno starateljstvo");
+    expect(screen.getByLabelText("Datum rešenja o starateljstvu:")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("LBO / broj zdravstvene kartice:"), "12345678901");
+    await user.type(screen.getByLabelText("Broj lične karte"), "009876543");
     await user.type(screen.getByLabelText("1. Pokretljivost:"), "polupokretna");
     await user.type(screen.getByLabelText("2. Razlozi smeštaja:"), "potrebna nega");
-    // Isti podatak se vidi i u "Detaljnim podacima"
-    await user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
-    expect(screen.getByLabelText("Prezime i ime oca")).toHaveValue("Ilić Marko");
     await user.click(screen.getByRole("button", { name: "Sačuvaj korisnika" }));
 
     const [, body] = api.post.mock.calls[0]!;
     expect(body.patient).toMatchObject({ name: "Mira", lastName: "Ilić" });
-    expect(body.profile).toMatchObject({ fatherName: "Ilić Marko", socialHealth: expect.objectContaining({ mobility: "polupokretna", reasons: "potrebna nega" }) });
+    expect(body.profile).toMatchObject({
+      fatherName: "Ilić Marko",
+      education: "Srednja stručna sprema (SSS)",
+      pensionType: "tnp",
+      insuranceBasis: "18",
+      legalCapacity: "temporary",
+      healthInsuranceNumber: "12345678901",
+      idCardNumber: "009876543",
+      socialHealth: expect.objectContaining({ mobility: "polupokretna", reasons: "potrebna nega" }),
+    });
   }, 20_000);
 });
 
@@ -480,37 +550,35 @@ describe("Word šabloni", () => {
 });
 
 describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
-  it("JMBG daje datum i pol; za ženski pol devojačko prezime; telefon i e-pošta ispod kontakta porodice", async () => {
+  it("JMBG daje datum i pol; telefon i e-pošta korisnika su u DS-2", async () => {
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    expect(screen.queryByLabelText("Devojačko prezime")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("JMBG")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("JMBG"), MILICA_JMBG);
-    expect(screen.getByLabelText("Datum rođenja")).toHaveValue("15.03.1938");
-    expect(screen.getByLabelText("Pol")).toHaveValue("Ž");
-    expect(screen.getByLabelText("Devojačko prezime")).toBeInTheDocument();
-    expect(screen.getByLabelText("Telefon korisnika")).toBeInTheDocument();
-    expect(screen.getByLabelText("E-pošta korisnika")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Pol"), "M");
-    expect(screen.queryByLabelText("Devojačko prezime")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("JMBG:"), "1234567890123");
+    expect(screen.getByText("JMBG nije ispravan — proverite cifre.")).toHaveClass("text-error-600");
+    await user.clear(screen.getByLabelText("JMBG:"));
+    await user.type(screen.getByLabelText("JMBG:"), MILICA_JMBG);
+    expect(screen.getByLabelText("4. Datum i mesto rođenja:")).toHaveValue("15.03.1938");
+    expect(screen.getByLabelText("Pol:")).toHaveValue("Ž");
+    expect(screen.getByLabelText("Telefon korisnika:")).toBeInTheDocument();
+    expect(screen.getByLabelText("E-pošta korisnika:")).toBeInTheDocument();
   });
 
-  it("detaljni: socijalni status umesto penzije; razveden bez bračnog druga; novi podnosioci zahteva; (nije obavezno) samo kod lekara", async () => {
-    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "Detaljni podaci" }));
+  it("karton (detaljni): socijalni status umesto penzije; razveden bez bračnog druga; novi podnosioci zahteva; (nije obavezno) samo kod lekara", async () => {
+    const profile = { ...structuredClone(EMPTY_PROFILE), _id: "sp", updatedAt: "2026-11-10T10:00:00.000Z" } as unknown as SocialProfile;
+    const { user } = renderWithProviders(
+      <SocialProfileDialog open onClose={vi.fn()} patient={patient} profile={profile} section={{ title: "Sve", groups: ["basic", "personal", "placement", "origin", "admission", "obligor", "contract", "end", "contacts", "staff"] }} />
+    );
     expect(screen.queryByLabelText("Penzija")).not.toBeInTheDocument();
     const status = screen.getByLabelText("Socijalni status");
     expect(within(status).getByRole("option", { name: "u radnom odnosu" })).toBeInTheDocument();
-    expect(within(status).getByRole("option", { name: "nezaposleno lice" })).toBeInTheDocument();
+    expect(within(status).getByRole("option", { name: "TNP (tuđa nega i pomoć)" })).toBeInTheDocument();
     expect(screen.getAllByLabelText(/Socijalni status/)).toHaveLength(1);
-    expect(screen.queryByLabelText("Prezime pre zaključenja braka")).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("Poslovna sposobnost")).getByRole("option", { name: "privremeno starateljstvo" })).toBeInTheDocument();
 
     expect(screen.getByLabelText("Bračni drug — prezime i ime")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Bračni status"), "divorced");
     expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Bračni drug — adresa")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Bračni status"), "widowed");
-    expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Bračni status"), "single");
     expect(screen.queryByLabelText("Bračni drug — prezime i ime")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Bračni status"), "married");
     expect(screen.getByLabelText("Bračni drug — prezime i ime")).toBeInTheDocument();
@@ -519,6 +587,9 @@ describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
     // Jedno pitanje o plaćanju: "Ko plaća smeštaj"
     expect(screen.queryByLabelText(/Ko snosi troškove/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Ko plaća smeštaj/)).toBeInTheDocument();
+    // Staratelj se upisuje i kod privremenog starateljstva
+    await user.selectOptions(screen.getByLabelText("Poslovna sposobnost"), "temporary");
+    expect(screen.getByLabelText("Staratelj")).toBeInTheDocument();
 
     const applicant = screen.getByLabelText("Zahtev podnosi");
     expect(within(applicant).getByRole("option", { name: "korisnik u dogovoru sa srodnikom" })).toBeInTheDocument();
@@ -528,9 +599,8 @@ describe("osnovni podaci i dodatne usluge (novi korisnik)", () => {
     expect(screen.getByText("Izabrani lekar (nije obavezno)")).toBeInTheDocument();
   });
 
-  it("socijalno-zdravstveni obrazac: ko snosi troškove je isto polje kao ko plaća smeštaj; bez bračnog druga za udovca", async () => {
+  it("DS-2: ko snosi troškove je isto polje kao ko plaća smeštaj; bez bračnog druga za udovca", async () => {
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "Socijalno-zdravstveni podaci" }));
     expect(screen.getByLabelText("6. Ko snosi troškove smeštaja:")).toHaveAttribute("role", "combobox");
     expect(screen.getByLabelText("Adresa bračnog druga")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("8. Bračno stanje:"), "widowed");
@@ -630,5 +700,65 @@ describe("brži rad: prepisivanje i gotove rečenice", () => {
     expect(screen.getByRole("button", { name: "✓ Obavljen razgovor sa korisnikom." })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/social-notes", expect.objectContaining({ patientId: "p1", category: "resident", title: "Mesečno praćenje" })));
+  });
+});
+
+describe("pokrivenost: svaki podatak iz obrazaca ima polje", () => {
+  // Polja koja se vide tek posle izbora (podnosilac je srodnik, obveznik drugo lice)
+  const filled = { ...structuredClone(EMPTY_PROFILE), applicant: { ...EMPTY_PROFILE.applicant, kind: "relative" }, obligor: { ...EMPTY_PROFILE.obligor, source: "other" } } as typeof EMPTY_PROFILE;
+  const TAB = { social: "Socijalno-anamnestički podaci", detailed: "Prijem i ugovor" } as const;
+  const visible = (suffix: string) => [...document.querySelectorAll<HTMLElement>("[id]")].some((el) => el.id.slice(el.id.indexOf("-") + 1) === suffix);
+  // Podaci iz kartona koje traže obrasci (stepen, datum plana i datum otpusta dolaze iz dokumenata i otpusta)
+  const FROM_DOCUMENTS = ["stepen", "ip_datum", "datum_otpusta"];
+  const required = [...new Set(SOCIAL_FORMS.flatMap((f) => [...f.requires, ...(f.requiresObligor ?? [])].map(([k]) => k).concat((f.choices ?? []).map((c) => c.flags[0]!))))];
+
+  it("svaki traženi podatak ima mesto za unos", () => {
+    expect(required.filter((k) => !FIELD_TARGETS[k] && !FROM_DOCUMENTS.includes(k))).toEqual([]);
+  });
+
+  async function check(user: { click: (el: Element) => Promise<void> }, skip: string[] = []) {
+    const missing: string[] = [];
+    for (const key of required.filter((k) => FIELD_TARGETS[k] && !skip.includes(k))) {
+      const tab = tabFor({}, key);
+      await user.click(screen.getByRole("tab", { name: TAB[tab] }));
+      if (!(FIELD_TARGETS[key]![tab] ?? []).some(visible)) missing.push(`${key} (${TAB[tab]})`);
+    }
+    return missing;
+  }
+
+  it("novi korisnik: polje se vidi na kartici na koju vodi panel", async () => {
+    localStorage.setItem("medikalija:new-resident-draft", JSON.stringify({ mode: "social", basics: { name: "", lastName: "", dateOfBirth: "", address: "" }, admissionDate: "2026-12-01", profile: filled, services: {} }));
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    // Osnov prestanka se upisuje tek pri otpustu (u kartonu)
+    expect(await check(user, ["prestanak_1"])).toEqual([]);
+  }, 60_000);
+
+  it("izmena kartona (i kod otpuštenih): isti raspored, bez „Detaljnih podataka”; sva polja dostupna", async () => {
+    const profile = { ...filled, _id: "sp", updatedAt: "2026-11-10T10:00:00.000Z" } as unknown as SocialProfile;
+    const { user } = renderWithProviders(<SocialProfileDialog open onClose={vi.fn()} patient={{ ...patient, dischargeDate: "2026-12-01T00:00:00.000Z" } as DossierPatient} profile={profile} />);
+    expect(screen.getByRole("tab", { name: TAB.social })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Detaljni podaci" })).not.toBeInTheDocument();
+    // Datum prijema postojećeg korisnika je već upisan (menja se na profilu, ne u kartonu)
+    expect(await check(user, ["datum_prijema"])).toEqual([]);
+    await user.click(screen.getByRole("tab", { name: TAB.detailed }));
+    expect(screen.queryByLabelText("Socijalni status")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Osnov prestanka")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Ugovor — broj i datum" })).toBeInTheDocument();
+  }, 60_000);
+});
+
+describe("broj dosijea iz liste korisnika", () => {
+  it("upisuje se jednim prozorom; prazan se ne šalje", async () => {
+    api.patch.mockResolvedValue({ data: { patient, profile: {} } });
+    const onClose = vi.fn();
+    const { user } = renderWithProviders(<DossierNumberDialog patient={{ _id: "p1", name: "Milica", lastName: "Jovanović" }} onClose={onClose} />);
+    expect(screen.getByRole("dialog", { name: "Upis broja dosijea" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+    expect(screen.getByText("Upišite broj dosijea.")).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Broj dosijea"), " SR-2026/091 ");
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+    expect(api.patch).toHaveBeenCalledWith("/api/social/profile/p1", { profile: { dossierNumber: "SR-2026/091" } });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });

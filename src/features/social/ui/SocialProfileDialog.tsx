@@ -24,8 +24,8 @@ interface Props {
   onClose: () => void;
   patient: DossierPatient;
   profile: SocialProfile | null;
-  /** Kartica pri otvaranju: detaljni ili socijalno-zdravstveni podaci (obrazac 4) */
-  initialMode?: Exclude<FormMode, "basic">;
+  /** Kartica pri otvaranju: socijalno-anamnestički podaci (DS-2) ili prijem i ugovor */
+  initialMode?: FormMode;
   /** Izmena jednog odeljka kartona: samo njegova polja (bez kartica) */
   section?: { title: string; groups: FieldGroup[] } | null;
   /** Polje (ključ podatka iz obrasca) na koje se skače pri otvaranju — "Dopuni" iz liste obrazaca */
@@ -34,7 +34,7 @@ interface Props {
 
 // Izmena podataka korisnika. Čuva se samo ono što je promenjeno (i delimičan unos), a ako je
 // neko drugi u međuvremenu sačuvao izmene, server to javlja umesto da ih prepiše.
-export default function SocialProfileDialog({ open, onClose, patient, profile, initialMode = "detailed", section = null, initialField = null }: Props) {
+export default function SocialProfileDialog({ open, onClose, patient, profile, initialMode = "social", section = null, initialField = null }: Props) {
   const formId = useId();
   const save = useSaveProfile(patient._id);
   const { data: staff = [] } = useSocialStaff(open);
@@ -42,7 +42,7 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
   const [basics, setBasics] = useState<PatientBasics>(initial.basics);
   const [form, setForm] = useState<SocialProfileInput>(initial.profile);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [mode, setMode] = useState<Exclude<FormMode, "basic">>(initialMode);
+  const [mode, setMode] = useState<FormMode>(initialMode);
   const field = useFieldJump(setMode);
 
   // Pri otvaranju: trenutni podaci (ne dira formu dok je otvorena, ni kad stignu osveženi podaci)
@@ -116,14 +116,16 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
               value={mode}
               onChange={setMode}
               items={[
-                { value: "detailed", label: "Detaljni podaci" },
-                { value: "social", label: "Socijalno-zdravstveni podaci" },
+                { value: "social", label: "Socijalno-anamnestički podaci" },
+                { value: "detailed", label: "Prijem i ugovor" },
               ]}
             />
           )}
           <ResidentFormFields
-            mode={mode}
+            mode={section ? "detailed" : mode}
             only={section?.groups}
+            // Ceo karton: isti raspored kao kod prijema (DS-2 pa prijem i ugovor); odeljak: samo njegova polja
+            variant={section ? "full" : "admission"}
             basics={basics}
             onBasics={(patch) => setBasics((b) => ({ ...b, ...patch }))}
             profile={form}

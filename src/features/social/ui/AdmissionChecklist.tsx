@@ -44,7 +44,7 @@ export default function AdmissionChecklist({ basics, admissionDate, profile, onG
             onClick={() => onGo("detailed", "podnosilac")}
             className="block w-full border-b border-gray-100 bg-blue-light-50 px-4 py-2 text-left text-xs text-blue-light-800 hover:bg-blue-light-100 dark:border-gray-800 dark:bg-blue-light-500/10 dark:text-blue-light-300"
           >
-            <strong>Ko podnosi zahtev?</strong> Izaberite u „Detaljnim podacima” (odeljak „Prijem i podnosilac zahteva”) — tada se dodaju zahtev, izjava i saglasnost za korisnika ili za srodnika.
+            <strong>Ko podnosi zahtev?</strong> Izaberite u kartici „Prijem i ugovor” (odeljak „Prijem i podnosilac zahteva”) — tada se dodaju zahtev, izjava i saglasnost za korisnika ili za srodnika.
           </button>
         )
       }

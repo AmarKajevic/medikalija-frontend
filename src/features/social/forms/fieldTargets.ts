@@ -14,9 +14,9 @@ export const FIELD_TARGETS: Record<string, Targets> = {
   jmbg: both("jmbg"),
   datum_rodjenja: both("dob"),
   datum_i_mesto_rodjenja: both("dob", "birthPlace"),
-  datum_prijema: { detailed: ["admission"] },
+  datum_prijema: both("admission"),
   adresa: both("address"),
-  mesto_dolaska: { detailed: ["municipality", "address"], social: ["address"] },
+  mesto_dolaska: both("municipality", "address"),
   // Ime jednog roditelja se izvodi iz imena oca (ili majke)
   ime_roditelja: both("fatherName", "motherName"),
   otac: both("fatherName"),
@@ -27,14 +27,15 @@ export const FIELD_TARGETS: Record<string, Targets> = {
   zanimanje: both("occupation"),
   socijalni_status: both("pensionType"),
   osiguranje_osnov: both("insuranceBasis"),
-  broj_licne_karte: { detailed: ["idCardNumber"] },
-  broj_dosijea: { detailed: ["dossierNumber"] },
+  broj_licne_karte: both("idCardNumber"),
+  broj_dosijea: both("dossierNumber"),
   hitni_kontakt: { social: ["emergency"], detailed: ["c0-em"] },
   dijagnoza: { detailed: ["diagnosis"] },
   placa_smestaj_tekst: both("payer"),
   datum_zahteva: { detailed: ["requestDate"] },
   // Podnosilac: izbor ko podnosi, pa podaci srodnika (kod korisnika — njegovi podaci)
   podnosilac: { detailed: ["ap-kind", "ap-name"] },
+  podnosilac_izbor: { detailed: ["ap-kind"] },
   podnosilac_lk: { detailed: ["ap-kind", "ap-lk", "idCardNumber"] },
   podnosilac_adresa: { detailed: ["ap-kind", "ap-address", "address"] },
   // Obveznik: drugo lice (ob-*) ili isti kao podnosilac (ap-*)
@@ -47,6 +48,12 @@ export const FIELD_TARGETS: Record<string, Targets> = {
   soba_1: { detailed: ["roomType"] },
   kat_1: { detailed: ["cat-1"] },
   prestanak_1: { detailed: ["dischargeReason"] },
+  // Provera popunjenosti kartona ("Nedostaje" na kartonu)
+  lbo: both("healthInsuranceNumber"),
+  osnov_smestaja: { detailed: ["placementBasis"] },
+  poslovna_sposobnost: both("legalCapacity"),
+  kontakti: { social: ["add-contact"], detailed: ["add-contact"] },
+  zaduzeni: { detailed: ["assignedStaff"] },
   an_mobility: { social: ["sh-mobility"] },
   an_selfCare: { social: ["sh-selfCare"] },
   an_communication: { social: ["sh-communication"] },
@@ -55,12 +62,15 @@ export const FIELD_TARGETS: Record<string, Targets> = {
   an_commission: { social: ["sh-commission"] },
 };
 
-/** Kartica na kojoj se dopunjuje podatak: kartica obrasca ako polje tu postoji, inače ona druga */
+/**
+ * Kartica na kojoj se dopunjuje podatak: socijalno-anamnestički podaci (DS-2) uvek kad je polje tamo —
+ * kartica "Prijem i ugovor" ima samo ono čega u DS-2 nema; bez podatka — kartica obrasca.
+ */
 export function tabFor(form: Pick<SocialForm, "profileTab">, key?: string): ProfileTab {
-  const preferred = form.profileTab ?? "detailed";
   const t = key ? FIELD_TARGETS[key] : undefined;
-  if (!t || t[preferred]) return preferred;
-  return preferred === "detailed" ? "social" : "detailed";
+  if (t?.social) return "social";
+  if (t?.detailed) return "detailed";
+  return form.profileTab ?? "detailed";
 }
 
 const fieldEl = (root: ParentNode, id: string) =>

@@ -1,20 +1,25 @@
 import { ReactNode, useId } from "react";
-import { LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuPlus, LuTrash2, LuWandSparkles } from "react-icons/lu";
+import { formatDay } from "@shared/lib/calendarDay";
 import Button from "@shared/ui/button/Button";
 import { Input, Select, Textarea } from "@shared/ui/form/controls";
 import DateInput from "@shared/ui/form/DateInput";
 import PayerSelect from "./PayerSelect";
+import EducationSelect from "./EducationSelect";
 import { todayIso } from "@shared/lib/dateText";
 import {
   jmbgCheck,
   jmbgInfo,
   LEGAL_CAPACITY_LABEL,
+  needsGuardian,
   MARITAL_LABEL,
   hasSpouse,
   formatAmountText,
   SOCIAL_STATUS_LABEL,
+  SEX_LABEL,
   PatientBasics,
   SocialContact,
+  contactPhones,
   SocialHealth,
   SocialProfileInput,
 } from "@features/social/dossier";
@@ -25,9 +30,11 @@ interface Props {
   profile: SocialProfileInput;
   onProfile: (patch: Partial<SocialProfileInput>) => void;
   errors?: Partial<Record<"name" | "lastName" | "admissionDate", string>>;
+  /** Novi korisnik: datum prijema (obavezan; od njega se računaju periodi) */
+  admission?: { value: string; onChange: (v: string) => void };
 }
 
-const EMPTY_CONTACT: SocialContact = { name: "", relation: "", phone: "", email: "", address: "", emergency: false, note: "" };
+const EMPTY_CONTACT: SocialContact = { name: "", relation: "", phone: "", phone2: "", email: "", address: "", emergency: false, note: "" };
 
 /** Deo lista (I. OPŠTI PODACI, II. ZDRAVSTVENO STANJE…) — naslov kao u obrascu */
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -40,14 +47,14 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Stavka lista: tekst iz obrasca (sa brojem) i polja za upis */
-function Item({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: string; children: ReactNode }) {
+function Item({ label, htmlFor, hint, error, children }: { label: string; htmlFor?: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-800 dark:text-gray-200">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
+      {error ? <p className="text-xs text-error-600 dark:text-error-400">{error}</p> : hint && <p className="text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
     </div>
   );
 }
@@ -64,9 +71,9 @@ const options = (labels: Record<string, string>, empty = "Nije uneto") => (
 );
 
 // Socijalno-zdravstveni podaci: obrazac 4 (list o socijalno-anamnestičkim podacima) redom, sa istim
-// brojevima i tekstom stavki. Opšti podaci (deo I) su isti podaci kao u "Detaljnim podacima" — menjaju
+// brojevima i tekstom stavki. Opšti podaci (deo I) su isti podaci kao u odeljcima kartona — menjaju
 // se na oba mesta; delovi II–V se čuvaju u kartonu i pune obrazac 4.
-export default function SocialHealthFields({ basics, onBasics, profile, onProfile, errors = {} }: Props) {
+export default function SocialHealthFields({ basics, onBasics, profile, onProfile, errors = {}, admission }: Props) {
   const id = useId();
   const f = (key: string) => `${id}-${key}`;
   const text = (key: keyof SocialProfileInput) => ({
@@ -96,14 +103,25 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
   return (
     <div className="space-y-5">
       <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/[0.03] dark:text-gray-400">
-        Redom kao obrazac 4 — List o socijalno-anamnestičkim podacima korisnika (DS-2). Opšti podaci su isti kao u „Detaljnim podacima“.
+        Redom kao obrazac 4 — List o socijalno-anamnestičkim podacima korisnika (DS-2). Ovi podaci se sami prepisuju u sve ostale obrasce.
       </p>
+
+      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+        {admission && (
+          <Item label="Datum prijema u dom:" htmlFor={f("admission")} error={errors.admissionDate}>
+            <DateInput id={f("admission")} value={admission.value} onChange={admission.onChange} fromYear={2000} invalid={!!errors.admissionDate} />
+          </Item>
+        )}
+        <Item label="Broj dosijea:" htmlFor={f("dossierNumber")} hint="Bez broja korisnik je „U pripremi“; može se upisati i kasnije.">
+          <Input {...text("dossierNumber")} placeholder="npr. SR-2026/087" />
+        </Item>
+      </div>
 
       <Part title="I. Opšti podaci:">
         <Item label="1. Prezime i ime korisnika (za žene i devojačko prezime):" htmlFor={f("lastName")}>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Input id={f("lastName")} placeholder="Prezime" value={basics.lastName} onChange={(e) => onBasics({ lastName: e.target.value })} invalid={!!errors.lastName} aria-label="Prezime" />
-            <Input id={f("name")} placeholder="Ime" value={basics.name} onChange={(e) => onBasics({ name: e.target.value })} invalid={!!errors.name} aria-label="Ime" />
+            <Input id={f("lastName")} placeholder="Prezime" value={basics.lastName} onChange={(e) => onBasics({ lastName: e.target.value })} invalid={!!errors.lastName} aria-label="Prezime" autoFocus={!!admission} autoComplete="off" />
+            <Input id={f("name")} placeholder="Ime" value={basics.name} onChange={(e) => onBasics({ name: e.target.value })} invalid={!!errors.name} aria-label="Ime" autoComplete="off" />
             <Input {...text("maidenName")} placeholder="Devojačko prezime" aria-label="Devojačko prezime" />
           </div>
         </Item>
@@ -121,17 +139,37 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
             <DateInput id={f("dob")} value={basics.dateOfBirth} onChange={(v) => onBasics({ dateOfBirth: v })} max={todayIso()} fromYear={1900} invalid={jmbg.mismatch} />
             <Input {...text("birthPlace")} placeholder="Mesto rođenja" aria-label="Mesto rođenja" />
           </div>
+          {jmbg.mismatch && jmbg.info && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-error-600 dark:text-error-400">
+              Ne slaže se sa JMBG-om.
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-400"
+                onClick={() => onBasics({ dateOfBirth: jmbg.info!.birthDate })}
+              >
+                <LuWandSparkles className="h-3.5 w-3.5" /> Uzmi iz JMBG-a ({formatDay(jmbg.info.birthDate)})
+              </button>
+            </p>
+          )}
         </Item>
-        <div className="grid gap-4 sm:grid-cols-2">
+        {(errors.lastName || errors.name) && <p className="-mt-2 text-sm text-error-600 dark:text-error-400">{errors.lastName ?? errors.name}</p>}
+        <div className="grid gap-4 sm:grid-cols-3">
           <Item label="5. Državljanstvo:" htmlFor={f("citizenship")}>
             <Input {...text("citizenship")} />
           </Item>
-          <Item label="JMBG:" htmlFor={f("jmbg")} hint={jmbg.invalid && profile.jmbg.length === 13 ? "JMBG nije ispravan — proverite cifre." : undefined}>
+          <Item label="JMBG:" htmlFor={f("jmbg")} error={jmbg.invalid && profile.jmbg.length === 13 ? "JMBG nije ispravan — proverite cifre." : undefined}>
             <Input id={f("jmbg")} value={profile.jmbg} onChange={(e) => onJmbg(e.target.value)} inputMode="numeric" maxLength={13} invalid={jmbg.invalid && profile.jmbg.length === 13} />
+          </Item>
+          <Item label="Pol:" htmlFor={f("sex")}>
+            <Select {...text("sex")}>{options(SEX_LABEL)}</Select>
           </Item>
         </div>
         <Item label="6. Mesto i adresa boravka pre dolaska u dom:" htmlFor={f("address")}>
-          <Input id={f("address")} value={basics.address} onChange={(e) => onBasics({ address: e.target.value })} />
+          <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+            <Input id={f("address")} value={basics.address} onChange={(e) => onBasics({ address: e.target.value })} placeholder="Ulica i broj, mesto" />
+            <Input {...text("municipality")} placeholder="Opština" aria-label="Opština prebivališta" />
+            <Input {...text("idCardNumber")} placeholder="Broj lične karte" aria-label="Broj lične karte" />
+          </div>
         </Item>
         <div className="grid gap-4 sm:grid-cols-2">
           <Item label="7. Nacionalnost:" htmlFor={f("nationality")}>
@@ -157,7 +195,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Item label="9. Školska sprema:" htmlFor={f("education")}>
-            <Input {...text("education")} />
+            <EducationSelect id={f("education")} value={profile.education} onChange={(education) => onProfile({ education })} />
           </Item>
           <Item label="Zanimanje u aktivnom periodu života:" htmlFor={f("occupation")}>
             <Input {...text("occupation")} />
@@ -171,21 +209,35 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
             <Input {...text("incomeAmount")} onChange={(e) => onProfile({ incomeAmount: formatAmountText(e.target.value) })} inputMode="decimal" maxLength={60} placeholder="iznos, npr. 38.500 dinara" />
           </Item>
         </div>
-        <Item label="11. Zdravstveno osiguranje-osnov:" htmlFor={f("insuranceBasis")}>
-          <Input {...text("insuranceBasis")} />
-        </Item>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Item label="11. Zdravstveno osiguranje-osnov:" htmlFor={f("insuranceBasis")}>
+            <Input {...text("insuranceBasis")} />
+          </Item>
+          <Item label="LBO / broj zdravstvene kartice:" htmlFor={f("healthInsuranceNumber")}>
+            <Input {...text("healthInsuranceNumber")} />
+          </Item>
+        </div>
         <Item label="12. Podaci o imovini koju poseduje:" htmlFor={f("property")}>
           <Input {...text("property")} />
         </Item>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Item label="Telefon korisnika:" htmlFor={f("phone")}>
+            <Input {...text("phone")} inputMode="tel" />
+          </Item>
+          <Item label="E-pošta korisnika:" htmlFor={f("email")}>
+            <Input {...text("email")} inputMode="email" />
+          </Item>
+        </div>
 
         <Item label="PREZIME I IME SRODNIKA I DRUGIH LICA KOJA ĆE KORISNIKA POSEĆIVATI:">
           <div className="space-y-2">
             {profile.contacts.map((c, i) => (
-              <div key={i} className="grid items-start gap-2 sm:grid-cols-[1.3fr_0.8fr_1.4fr_1fr_auto]">
+              <div key={i} className="grid items-start gap-2 sm:grid-cols-[1.3fr_0.8fr_1.4fr_1fr_1fr_auto]">
                 <Input value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} placeholder="Prezime i ime" aria-label={`Posetilac ${i + 1} — prezime i ime`} />
                 <Input value={c.relation} onChange={(e) => setContact(i, { relation: e.target.value })} placeholder="Srodstvo" aria-label={`Posetilac ${i + 1} — srodstvo`} />
                 <Input value={c.address} onChange={(e) => setContact(i, { address: e.target.value })} placeholder="Adresa" aria-label={`Posetilac ${i + 1} — adresa`} />
                 <Input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — telefon`} />
+                <Input value={c.phone2 ?? ""} onChange={(e) => setContact(i, { phone2: e.target.value })} placeholder="Drugi telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — drugi telefon`} />
                 <Button
                   variant="outline"
                   size="sm"
@@ -195,12 +247,12 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
                 />
               </div>
             ))}
-            <Button variant="outline" size="sm" startIcon={<LuPlus className="h-4 w-4" />} onClick={() => onProfile({ contacts: [...profile.contacts, { ...EMPTY_CONTACT }] })}>
+            <Button id={f("add-contact")} variant="outline" size="sm" startIcon={<LuPlus className="h-4 w-4" />} onClick={() => onProfile({ contacts: [...profile.contacts, { ...EMPTY_CONTACT }] })}>
               Dodaj lice
             </Button>
           </div>
         </Item>
-        <Item label="Koga obavestiti u slučaju bolesti-smrti:" htmlFor={f("emergency")} hint={profile.contacts.length ? undefined : "Prvo dodajte lice iznad."}>
+        <Item label="Koga obavestiti u slučaju bolesti-smrti:" htmlFor={f("emergency")}>
           <Select
             id={f("emergency")}
             value={emergency >= 0 ? String(emergency) : ""}
@@ -210,10 +262,10 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
               onProfile({ contacts: profile.contacts.map((c, j) => ({ ...c, emergency: j === k })) });
             }}
           >
-            <option value="">Nije izabrano</option>
+            <option value="">{profile.contacts.length ? "Nije izabrano" : "Prvo dodajte lice iznad"}</option>
             {profile.contacts.map((c, i) => (
               <option key={i} value={i}>
-                {[c.name || `Lice ${i + 1}`, c.relation, c.phone].filter(Boolean).join(", ")}
+                {[c.name || `Lice ${i + 1}`, c.relation, contactPhones(c)].filter(Boolean).join(", ")}
               </option>
             ))}
           </Select>
@@ -249,10 +301,19 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
             <Input value={profile.guardian.decisionNumber} onChange={(e) => setGuardian({ decisionNumber: e.target.value })} placeholder="Broj rešenja" aria-label="Broj rešenja" />
           </div>
         </Item>
+        {needsGuardian(profile.legalCapacity) && (
+          <div className="max-w-xs">
+            <Item label="Datum rešenja o starateljstvu:" htmlFor={f("g-date")}>
+              <DateInput id={f("g-date")} value={profile.guardian.decisionDate ?? ""} onChange={(v) => setGuardian({ decisionDate: v || null })} fromYear={1990} />
+            </Item>
+          </div>
+        )}
         <Item label="6. Prezime, ime i adresa staraoca:" htmlFor={f("g-name")}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-[1.2fr_0.8fr_1.5fr_1fr]">
             <Input id={f("g-name")} value={profile.guardian.name} onChange={(e) => setGuardian({ name: e.target.value })} placeholder="Prezime i ime" />
+            <Input value={profile.guardian.relation} onChange={(e) => setGuardian({ relation: e.target.value })} placeholder="Odnos (npr. sin, CSR)" aria-label="Odnos staraoca sa korisnikom" />
             <Input value={profile.guardian.address} onChange={(e) => setGuardian({ address: e.target.value })} placeholder="Adresa" aria-label="Adresa staraoca" />
+            <Input value={profile.guardian.phone} onChange={(e) => setGuardian({ phone: e.target.value })} placeholder="Telefon" inputMode="tel" aria-label="Telefon staraoca" />
           </div>
         </Item>
         <Item label="7. Ostalo:" htmlFor={f("sh-familyOther")}>
