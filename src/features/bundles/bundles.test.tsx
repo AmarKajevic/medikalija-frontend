@@ -46,6 +46,13 @@ beforeEach(() => {
 });
 
 describe("Stranica Kombinacije stavki", () => {
+  it("kombinacije su jedna stranica: kartice stavki i analiza (administrator)", async () => {
+    renderWithProviders(<BundlesPage />);
+    expect(await screen.findByRole("heading", { name: "Kombinacije" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Kombinacije stavki" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Kombinacije analiza" })).toHaveAttribute("aria-selected", "false");
+  });
+
   it("admin sastavlja kombinaciju od materijala i usluge i čuva je", async () => {
     const { user } = renderWithProviders(<BundlesPage />);
     expect(await screen.findByText("Još nema kombinacija")).toBeInTheDocument();

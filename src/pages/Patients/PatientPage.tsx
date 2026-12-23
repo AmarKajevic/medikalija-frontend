@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { LuClipboardCheck, LuFilePlus, LuPlus } from "react-icons/lu";
+import { LuClipboardCheck, LuPlus } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { CARE_ENTRY_ROLES, CARE_ROLES, CLINICAL_ROLES, hasRole, isManager, paths, PATIENT_EDIT_ROLES, PERIOD_SCHEDULE_ROLES, PHYSIO_ROLES, SCHEDULER_ROLES, SOCIAL_READ_ROLES, SOCIAL_WRITE_ROLES } from "@app/paths";
 import usePatient, { type Patient } from "@entities/patient/hooks/usePatient";
 import { Breadcrumbs } from "@shared/ui/page/PageHeader";
 import { Card, CardBody, CardHeader } from "@shared/ui/card/Card";
-import Button, { ButtonLink } from "@shared/ui/button/Button";
+import Button from "@shared/ui/button/Button";
 import Tabs from "@shared/ui/tabs/Tabs";
 import { PageLoader } from "@shared/ui/feedback/Spinner";
 import EmptyState, { ErrorState } from "@shared/ui/feedback/EmptyState";
@@ -31,26 +31,28 @@ import DossierSummary from "@features/social/ui/DossierSummary";
 import PatientHeader from "@features/patients/ui/profile/PatientHeader";
 import SpecificationSummaryCard from "@features/patients/ui/profile/SpecificationSummaryCard";
 import PatientActivity from "@features/patients/ui/profile/PatientActivity";
-import FamilyStockDialog from "@features/patients/ui/profile/FamilyStockDialog";
+import FamilyStockPanel from "@features/inventory/ui/FamilyStockPanel";
+import FamilyStockSummary from "@features/inventory/ui/FamilyStockSummary";
+import PatientQuickActions, { type QuickDialog } from "@features/patients/ui/profile/PatientQuickActions";
 import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
 import ReadmitDialog from "@features/patients/ui/profile/ReadmitDialog";
 import PhysioEntryForm from "@features/physio/ui/PhysioEntryForm";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
 import PatientFacts from "@features/supplies/ui/PatientFacts";
 
-type OpenDialog = "family" | "discharge" | "readmit" | "socialNote" | "edit" | null;
-type TabKey = "overview" | "care" | "medical" | "social" | "physio";
+type OpenDialog = "discharge" | "readmit" | "socialNote" | "edit" | null;
+type TabKey = "overview" | "care" | "stock" | "medical" | "social" | "physio";
 
-const TAB_LABELS: Record<TabKey, string> = { overview: "Pregled", care: "Nega", medical: "Lekarski izveštaj", social: "Socijalno", physio: "Fizikalna terapija" };
+const TAB_LABELS: Record<TabKey, string> = { overview: "Pregled", care: "Nega", stock: "Porodične zalihe", medical: "Lekarski izveštaj", social: "Socijalno", physio: "Fizikalna terapija" };
 
 /** Kartice profila po ulozi; prva je podrazumevana */
 function tabsFor(role?: string): TabKey[] {
-  if (isManager(role)) return ["overview", "care", "medical", "social", "physio"];
+  if (isManager(role)) return ["overview", "care", "stock", "medical", "social", "physio"];
   if (role === "physiotherapist") return ["physio"];
   if (role === "doctor") return ["medical", "care", "social"];
   if (role === "social-worker") return ["social"];
   if (role === "caregiver") return ["care"];
-  return ["care", "medical"]; // sestra
+  return ["care", "medical", "stock"]; // sestra
 }
 
 function SocialCard({ patientId, canWrite, onNew }: { patientId: string; canWrite: boolean; onNew: () => void }) {
@@ -126,6 +128,7 @@ export default function PatientPage() {
   // Bez perioda specifikacije (npr. prvi period posle prijema) prikazuje se aktivan period.
   const billingPeriod = useBillingPeriodSpecification(manager ? patientId : "");
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [quick, setQuick] = useState<QuickDialog>(null);
   const dock = useSpecificationDock();
   // Uprava sa profila skoro uvek otvara specifikaciju: kod prozora se preuzima odmah
   useEffect(() => {
@@ -152,17 +155,6 @@ export default function PatientPage() {
   const canWriteSocial = hasRole(role, SOCIAL_WRITE_ROLES);
   const openDossier = (part: DossierPart) => setParams({ tab: "social", social: "documents", dosije: part === "assessment" ? "procena" : "prijem" }, { replace: true });
 
-  const headerActions =
-    role === "doctor" ? (
-      <ButtonLink to={paths.newReport(patient._id)} size="sm" startIcon={<LuFilePlus className="h-4 w-4" />}>
-        Nov izveštaj
-      </ButtonLink>
-    ) : role === "social-worker" ? (
-      <Button size="sm" startIcon={<LuPlus className="h-4 w-4" />} onClick={() => setDialog("socialNote")}>
-        Nova beleška
-      </Button>
-    ) : null;
-
   return (
     <div className="space-y-6">
       <Breadcrumbs items={[{ label: "Korisnici", to: paths.patients }, { label: patientName }]} />
@@ -172,12 +164,12 @@ export default function PatientPage() {
         canViewSchedule={hasRole(role, PERIOD_SCHEDULE_ROLES)}
         onOpenSpecification={openSpecification}
         onOpenNonStandard={openNonStandard}
-        onOpenFamilyStock={hasRole(role, CARE_ROLES) ? () => setDialog("family") : undefined}
         onDischarge={canEdit ? () => setDialog("discharge") : undefined}
         onReadmit={canEdit ? () => setDialog("readmit") : undefined}
         onEdit={canEdit ? () => setDialog("edit") : undefined}
-        actions={headerActions}
       />
+      {/* Sve što se upisuje ovom korisniku: dugmad otvaraju prozor za unos, bez odlaska na druge stranice */}
+      {!discharged && <PatientQuickActions patientId={patient._id} patientName={patientName} role={role} open={quick} onOpenChange={setQuick} />}
       {/* Osnovno: pokretljivost, cena iz ugovora, perionica veša, higijenski paket */}
       <PatientFacts patientId={patient._id} patientName={`${patient.name} ${patient.lastName}`} />
 
@@ -206,12 +198,26 @@ export default function PatientPage() {
               isLoading={specification.isLoading || billingPeriod.isLoading}
               onOpen={openSpecification}
             />
-            <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
+            <div className="min-w-0 space-y-6">
+              <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
+              {hasRole(role, CARE_ROLES) && (
+                <FamilyStockSummary
+                  patientId={patient._id}
+                  onAdd={discharged ? undefined : () => setQuick("family")}
+                  onOpenAll={() => setParams({ tab: "stock" }, { replace: true })}
+                />
+              )}
+            </div>
           </div>
         </>
       )}
 
       {tab === "care" && <CareTab patient={patient} canEnter={hasRole(role, CARE_ENTRY_ROLES)} manager={manager} careOnly={role === "caregiver"} />}
+
+      {tab === "stock" && hasRole(role, CARE_ROLES) && (
+        // Porodične zalihe ovog korisnika: unos, stanje i (uprava) njegovi lekovi u rezervi — bez biranja pacijenta
+        <FamilyStockPanel patientId={patient._id} patientName={patientName} manager={manager} canAdd={!discharged} />
+      )}
 
       {tab === "medical" && hasRole(role, CLINICAL_ROLES) && (
         <div className="grid items-start gap-6 xl:grid-cols-[1fr_380px]">
@@ -289,7 +295,6 @@ export default function PatientPage() {
       {canEdit && <DischargeDialog open={dialog === "discharge"} onClose={close} patient={patient} />}
       {canEdit && patient.dischargeDate && <ReadmitDialog open={dialog === "readmit"} onClose={close} patient={patient} />}
       {canEdit && <AddPatientDialog open={dialog === "edit"} onClose={close} patient={patient} />}
-      {hasRole(role, CARE_ROLES) && <FamilyStockDialog open={dialog === "family"} onClose={close} patientId={patient._id} />}
       {canWriteSocial && <SocialNoteDialog open={dialog === "socialNote"} onClose={close} patientId={patient._id} />}
     </div>
   );

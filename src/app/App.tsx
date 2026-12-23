@@ -5,7 +5,7 @@ import ErrorBoundary from "@shared/ui/feedback/ErrorBoundary";
 import AppShell from "@widgets/shell/AppShell";
 import { PageLoader } from "@shared/ui/feedback/Spinner";
 import { ACTIVITY_ROLES, CARE_ROLES, CLINICAL_ROLES, MANAGER_ROLES, paths, PERIOD_SCHEDULE_ROLES, PHYSIO_REPORT_READ_ROLES, REPORT_READ_ROLES, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES, SUPPLY_ROLES } from "@app/paths";
-import { LegacyRedirect, RequireAuth, RequireRole } from "@app/routing/guards";
+import { FamilyStockRedirect, LegacyRedirect, RequireAuth, RequireRole } from "@app/routing/guards";
 import SignInPage from "@pages/auth/SignInPage";
 import AcceptLinkPage from "@pages/auth/AcceptLinkPage";
 import ForgotPasswordPage from "@pages/auth/ForgotPasswordPage";
@@ -21,9 +21,7 @@ const PatientSchedulePage = lazy(pages.PatientSchedulePage);
 const SpecificationPage = lazy(pages.SpecificationPage);
 const InventoryListPage = lazy(pages.InventoryListPage);
 const InventoryItemPage = lazy(pages.InventoryItemPage);
-const FamilyStockPage = lazy(pages.FamilyStockPage);
 const ReservePage = lazy(pages.ReservePage);
-const AnalysesPage = lazy(pages.AnalysesPage);
 const CombinationsPage = lazy(pages.CombinationsPage);
 const UsersPage = lazy(pages.UsersPage);
 const ActivityPage = lazy(pages.ActivityPage);
@@ -71,6 +69,7 @@ const LEGACY: Array<[string, Parameters<typeof LegacyRedirect>[0]["to"]]> = [
   ["/medicine/addMedicine", paths.medicines],
   ["/medicine/:id", (p) => paths.medicine(p.id!)],
   ["/articlesNew", paths.articles],
+  ["/analyses", paths.analyses],
   ["/analyses-list", paths.analyses],
   ["/add-Analysis", paths.analyses],
   ["/analysisDetail/:id", paths.analyses],
@@ -131,10 +130,9 @@ export default function App() {
             <Route path="/medicines/:id" element={managers(<InventoryItemPage kind="medicine" />)} />
             <Route path="/articles" element={care(<InventoryListPage kind="article" />)} />
             <Route path="/articles/:id" element={care(<InventoryItemPage kind="article" />)} />
-            <Route path="/family-stock" element={care(<FamilyStockPage />)} />
+            <Route path="/family-stock" element={<FamilyStockRedirect />} />
             <Route path="/reserve" element={managers(<ReservePage />)} />
 
-            <Route path="/analyses" element={managers(<AnalysesPage />)} />
             <Route path="/combinations" element={managers(<CombinationsPage />)} />
 
             <Route path="/users" element={managers(<UsersPage />)} />

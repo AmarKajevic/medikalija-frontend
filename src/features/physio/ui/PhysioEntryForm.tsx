@@ -27,7 +27,7 @@ function performedAtIso(date: string, time: string): string | undefined {
 // Fizioterapeut beleži kod kog pacijenta i kada je radio terapiju.
 // Redovna se ne naplaćuje (samo se beleži); vanredna ide upravi, koja određuje cenu i odobrava je.
 // Redosled polja: vrsta (redovna/vanredna), pacijent, napomena, terapija, vreme.
-export default function PhysioEntryForm({ patientId: fixedPatient }: { patientId?: string }) {
+export default function PhysioEntryForm({ patientId: fixedPatient, onSaved }: { patientId?: string; /** Posle uspešnog unosa (npr. zatvaranje prozora) */ onSaved?: () => void }) {
   const ids = { patient: useId(), note: useId(), date: useId(), time: useId() };
   const { data: patientsData, isLoading: patientsLoading } = usePatients();
   const [patientId, setPatientId] = useState(fixedPatient ?? "");
@@ -65,6 +65,7 @@ export default function PhysioEntryForm({ patientId: fixedPatient }: { patientId
         setNote("");
         setCustomTime(false);
         if (!fixedPatient) setPatientId("");
+        onSaved?.();
       },
       onError: (err) => notify.error(err),
     });

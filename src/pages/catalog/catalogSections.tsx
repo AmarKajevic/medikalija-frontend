@@ -1,10 +1,11 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
-import { LuActivity, LuBedDouble, LuBriefcaseMedical, LuCalendarDays, LuClipboardList, LuHeartHandshake, LuReceipt } from "react-icons/lu";
+import { LuActivity, LuBedDouble, LuBriefcaseMedical, LuCalendarDays, LuClipboardList, LuFlaskConical, LuHeartHandshake, LuReceipt, LuShirt, LuSparkles } from "react-icons/lu";
 import { MANAGER_ROLES, type Role } from "@app/paths";
 
 // Sekcije stranice "Šabloni i cene": jedan registar za meni sekcija, rute i preusmerenja starih adresa.
 // Nova sekcija = jedan red ovde (i njena komponenta u ./sections).
-export type CatalogSectionId = "staff" | "care" | "physio" | "events" | "lodging" | "services" | "extra";
+// Sve što ima cenu je ovde (cenovnici); kombinacije su na stranici "Kombinacije".
+export type CatalogSectionId = "staff" | "care" | "physio" | "events" | "lodging" | "services" | "analyses" | "laundry" | "hygiene" | "extra";
 
 export interface CatalogSection {
   id: CatalogSectionId;
@@ -80,6 +81,36 @@ export const CATALOG_SECTIONS: CatalogSection[] = [
     tone: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400",
     roles: ADMIN,
     component: lazy(() => import("./sections/ProfessionalServicesSection")),
+  },
+  {
+    id: "analyses",
+    group: "Cenovnici",
+    label: "Analize",
+    hint: "Laboratorijske analize",
+    icon: <LuFlaskConical />,
+    tone: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+    roles: MANAGER_ROLES,
+    component: lazy(() => import("./sections/AnalysesSection")),
+  },
+  {
+    id: "laundry",
+    group: "Cenovnici",
+    label: "Perionica veša",
+    hint: "Paketi i cene",
+    icon: <LuShirt />,
+    tone: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400",
+    roles: ADMIN,
+    component: lazy(() => import("./sections/SupplyPricesSection").then((m) => ({ default: m.LaundryPricesSection }))),
+  },
+  {
+    id: "hygiene",
+    group: "Cenovnici",
+    label: "Higijenski paket",
+    hint: "Paketi i cene",
+    icon: <LuSparkles />,
+    tone: "bg-pink-50 text-pink-600 dark:bg-pink-500/15 dark:text-pink-300",
+    roles: ADMIN,
+    component: lazy(() => import("./sections/SupplyPricesSection").then((m) => ({ default: m.HygienePricesSection }))),
   },
   {
     id: "extra",

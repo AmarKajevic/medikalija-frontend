@@ -1,5 +1,5 @@
 import { Link, Navigate } from "react-router";
-import { LuBell, LuPackage, LuPackageOpen, LuPill, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuBell, LuPackage, LuPill, LuUserPlus, LuUsers } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager, paths } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -22,8 +22,7 @@ const today = () =>
   new Date().toLocaleDateString("sr-Latn-RS", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 const QUICK_ACTIONS = [
-  { label: "Pacijenti", description: "Profili, učinak rada i potrošnja", to: paths.patients, icon: <LuUsers /> },
-  { label: "Porodične zalihe", description: "Unos lekova i potrošnog materijala koje donosi porodica", to: paths.familyStock, icon: <LuPackageOpen /> },
+  { label: "Pacijenti", description: "Profili, nega i porodične zalihe (na profilu korisnika)", to: paths.patients, icon: <LuUsers /> },
   { label: "Potrošni materijal", description: "Stanje potrošnog materijala doma", to: paths.articles, icon: <LuPackage /> },
 ];
 

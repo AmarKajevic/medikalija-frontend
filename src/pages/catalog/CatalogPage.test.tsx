@@ -34,8 +34,8 @@ const renderAt = (url: string) =>
 
 describe("Šabloni i cene", () => {
   it("admin vidi sve sekcije; glavna sestra samo šablone za osoblje i negu", () => {
-    expect(catalogSectionsFor("admin").map((s) => s.id)).toEqual(["staff", "care", "physio", "events", "lodging", "services", "extra"]);
-    expect(catalogSectionsFor("main-nurse").map((s) => s.id)).toEqual(["staff", "care"]);
+    expect(catalogSectionsFor("admin").map((s) => s.id)).toEqual(["staff", "care", "physio", "events", "lodging", "services", "analyses", "laundry", "hygiene", "extra"]);
+    expect(catalogSectionsFor("main-nurse").map((s) => s.id)).toEqual(["staff", "care", "analyses"]);
     expect(catalogSectionsFor("nurse")).toEqual([]);
   });
 

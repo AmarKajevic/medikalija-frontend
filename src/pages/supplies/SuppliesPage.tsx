@@ -1,6 +1,6 @@
 import { FormEvent, useId, useMemo, useState } from "react";
-import { Link } from "react-router";
-import { LuCheck, LuCirclePause, LuPencil, LuPlus, LuTrash2, LuX } from "react-icons/lu";
+import { Link, useNavigate } from "react-router";
+import { LuCirclePause, LuPlus, LuTrash2 } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager, paths } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -10,6 +10,7 @@ import { Checkbox, Input, Select, Textarea } from "@shared/ui/form/controls";
 import DateInput from "@shared/ui/form/DateInput";
 import Button from "@shared/ui/button/Button";
 import Badge from "@shared/ui/badge/Badge";
+import Tabs from "@shared/ui/tabs/Tabs";
 import SearchSelect, { type SearchOption } from "@shared/ui/combobox/SearchSelect";
 import { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import EmptyState from "@shared/ui/feedback/EmptyState";
@@ -25,16 +26,14 @@ import {
   recurringText,
   useCreateSupplyEntry,
   useDeleteSupplyEntry,
-  useDeleteSupplyOption,
-  useSaveSupplyOption,
   useSupplyEntries,
   useSupplyOptions,
   type SupplyEntry,
   type SupplyKind,
-  type SupplyOption,
   type SupplyProvider,
   type SupplyStatus,
 } from "@features/supplies/model";
+import SupplyOptionsCard from "@features/supplies/ui/SupplyOptionsCard";
 import StopSupplyDialog, { type StopTarget } from "@features/supplies/ui/StopSupplyDialog";
 
 // "Usluge perionice veša", "Higijenski paket" i "Dodatne fizikalne terapije" (admin i socijalni
@@ -62,22 +61,32 @@ interface PatientRow {
   dischargeDate?: string | null;
 }
 
+// Tri usluge su jedna stavka menija ("Dodatne usluge"), sa karticama; svaka kartica ima svoju adresu
+const KIND_PATH: Record<SupplyKind, string> = { laundry: paths.laundry, hygiene: paths.hygiene, physio: paths.physioExtras };
+
 export default function SuppliesPage({ kind }: { kind: SupplyKind }) {
   const meta = SUPPLY_KIND[kind];
+  const navigate = useNavigate();
   return (
     <>
       <PageHeader
-        title={meta.title}
+        title="Dodatne usluge"
         description={
           meta.recordOnly
             ? meta.description
             : `${meta.description} Od doma se naplaćuje u specifikaciji; mesečna usluga se sama upisuje svakog meseca dok je uprava ne obustavi. Od porodice, srodnika ili staratelja samo se beleži.`
         }
       />
+      <Tabs
+        className="mb-6"
+        value={kind}
+        onChange={(k) => navigate(KIND_PATH[k])}
+        items={(Object.keys(SUPPLY_KIND) as SupplyKind[]).map((k) => ({ value: k, label: SUPPLY_KIND[k].title }))}
+      />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(340px,420px)_1fr]">
         <div className="space-y-6">
-          {/* Opcije i cene na vrhu: prvo se definiše šta dom nudi, pa se unosi */}
-          <OptionsCard kind={kind} />
+          {/* Paketi sa cenom su u "Šabloni i cene"; ovde su samo varijante dodatne fizikalne (bez cene) */}
+          {meta.recordOnly && <SupplyOptionsCard kind={kind} />}
           <NewEntryCard kind={kind} />
         </div>
         <div className="space-y-6">
@@ -86,6 +95,22 @@ export default function SuppliesPage({ kind }: { kind: SupplyKind }) {
         </div>
       </div>
     </>
+  );
+}
+
+// Paketi i cene perionice i higijenskog paketa: "Šabloni i cene" (administrator)
+function NoPackagesHint({ kind }: { kind: SupplyKind }) {
+  const { user } = useAuth();
+  return user?.role === "admin" ? (
+    <>
+      Paketi i cene se dodaju u{" "}
+      <Link to={paths.catalogSection(kind)} className="font-medium text-brand-600 underline dark:text-brand-400">
+        Šabloni i cene
+      </Link>
+      .
+    </>
+  ) : (
+    "Pakete i cene dodaje administrator u „Šabloni i cene”."
   );
 }
 
@@ -148,7 +173,7 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
           <Field label="Korisnik" htmlFor={`${id}-p`}>
             <SearchSelect id={`${id}-p`} value={f.patientId} onChange={(v) => set({ patientId: v })} options={patientOptions} placeholder="Kucajte ime ili prezime..." />
           </Field>
-          <Field label={meta.recordOnly ? "Opcija" : "Paket"} htmlFor={`${id}-o`} hint={options.length === 0 ? "Prvo dodajte opciju u „Opcije i cene” iznad." : undefined}>
+          <Field label={meta.recordOnly ? "Opcija" : "Paket"} htmlFor={`${id}-o`} hint={options.length === 0 ? (meta.recordOnly ? "Prvo dodajte opciju u „Opcije” iznad." : <NoPackagesHint kind={kind} />) : undefined}>
             <Select id={`${id}-o`} value={f.optionId} onChange={(e) => set({ optionId: e.target.value })} disabled={options.length === 0}>
               <option value="">Izaberite...</option>
               {options.map((o) => (
@@ -215,117 +240,6 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
           </Button>
         </form>
       </CardBody>
-    </Card>
-  );
-}
-
-function OptionsCard({ kind }: { kind: SupplyKind }) {
-  const id = useId();
-  const { data: options = [], isLoading } = useSupplyOptions(kind, { all: true });
-  const save = useSaveSupplyOption(kind);
-  const remove = useDeleteSupplyOption(kind);
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
-  const [editing, setEditing] = useState<{ id: string; name: string; price: string } | null>(null);
-  const [deleting, setDeleting] = useState<SupplyOption | null>(null);
-
-  const recordOnly = !!SUPPLY_KIND[kind].recordOnly;
-  const parsePrice = (v: string) => Number(v.replace(/\./g, "").replace(",", "."));
-
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    const p = recordOnly ? 0 : parsePrice(price);
-    if (!name.trim()) return notify.error("Upišite naziv.");
-    if (!recordOnly && (!(p >= 0) || price.trim() === "")) return notify.error("Upišite cenu (0 ako je besplatno).");
-    save.mutate(
-      { name: name.trim(), priceRSD: p },
-      {
-        onSuccess: () => {
-          setName("");
-          setPrice("");
-          notify.success("Opcija je dodata.");
-        },
-        onError: (err) => notify.error(err),
-      }
-    );
-  };
-
-  return (
-    <Card>
-      <CardHeader
-        title={recordOnly ? "Opcije" : "Opcije i cene"}
-        description={recordOnly ? "Sami dodajte varijante (npr. jedna mesečno, dve nedeljno), pa ih birajte iz liste." : "Šta dom nudi. Cena se naplaćuje samo kad je od doma."}
-      />
-      <CardBody className="space-y-3">
-        {isLoading ? null : options.length === 0 ? (
-          <p className="text-sm text-gray-500">Još nema opcija. Dodajte prvu ispod.</p>
-        ) : (
-          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-            {options.map((o) =>
-              editing?.id === o._id ? (
-                <li key={o._id} className="flex flex-wrap items-center gap-2 py-2">
-                  <Input aria-label="Naziv" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className="min-w-[140px] flex-1" />
-                  <Input aria-label="Cena (RSD)" inputMode="decimal" value={editing.price} onChange={(e) => setEditing({ ...editing, price: e.target.value })} className="w-28" />
-                  <Button
-                    size="sm"
-                    aria-label="Sačuvaj izmenu"
-                    onClick={() =>
-                      save.mutate({ id: o._id, name: editing.name.trim(), priceRSD: parsePrice(editing.price) }, { onSuccess: () => setEditing(null), onError: (err) => notify.error(err) })
-                    }
-                  >
-                    <LuCheck className="h-4 w-4" />
-                  </Button>
-                  <Button size="sm" variant="ghost" aria-label="Odustani" onClick={() => setEditing(null)}>
-                    <LuX className="h-4 w-4" />
-                  </Button>
-                </li>
-              ) : (
-                <li key={o._id} className="flex items-center gap-2 py-2">
-                  <span className={`min-w-0 flex-1 break-words text-sm ${o.active ? "text-gray-900 dark:text-white" : "text-gray-400 line-through"}`}>{o.name}</span>
-                  {!recordOnly && <span className="text-sm tabular-nums text-gray-600 dark:text-gray-400">{formatRSD(o.priceRSD)}</span>}
-                  <button type="button" aria-label={`Izmeni: ${o.name}`} onClick={() => setEditing({ id: o._id, name: o.name, price: String(o.priceRSD).replace(".", ",") })} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
-                    <LuPencil className="h-4 w-4" />
-                  </button>
-                  <button type="button" aria-label={`Obriši: ${o.name}`} onClick={() => setDeleting(o)} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
-                    <LuTrash2 className="h-4 w-4" />
-                  </button>
-                </li>
-              )
-            )}
-          </ul>
-        )}
-        <form onSubmit={add} className="flex flex-wrap items-end gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
-          <Field label="Nova opcija" htmlFor={`${id}-n`}>
-            <Input id={`${id}-n`} value={name} maxLength={160} onChange={(e) => setName(e.target.value)} placeholder={SUPPLY_KIND[kind].placeholder} />
-          </Field>
-          {!recordOnly && (
-            <Field label="Cena (RSD)" htmlFor={`${id}-c`}>
-              <Input id={`${id}-c`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" className="w-28" />
-            </Field>
-          )}
-          <Button type="submit" variant="outline" startIcon={<LuPlus className="h-4 w-4" />} loading={save.isPending}>
-            Dodaj
-          </Button>
-        </form>
-      </CardBody>
-      <ConfirmDialog
-        open={!!deleting}
-        onClose={() => setDeleting(null)}
-        onConfirm={() =>
-          deleting &&
-          remove.mutate(deleting._id, {
-            onSuccess: () => {
-              setDeleting(null);
-              notify.success("Opcija je obrisana.");
-            },
-            onError: (err) => notify.error(err),
-          })
-        }
-        loading={remove.isPending}
-        title="Obrisati opciju?"
-        description="Postojeći unosi i specifikacije zadržavaju naziv i cenu."
-        confirmText="Obriši"
-      />
     </Card>
   );
 }

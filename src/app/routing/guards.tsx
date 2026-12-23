@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Navigate, useLocation, useParams } from "react-router";
+import { Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { useAuth } from "@app/providers/AuthContext";
 import { paths, Role } from "@app/paths";
 import { ForbiddenPage } from "@pages/system/StatusPage";
@@ -18,6 +18,13 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
 }
 
 // Preusmerenje sa starih URL-ova (sačuvani linkovi i obeleživači i dalje rade)
+/** Stara stranica porodičnih zaliha: zalihe se vode na profilu korisnika (kartica "Porodične zalihe") */
+export function FamilyStockRedirect() {
+  const [params] = useSearchParams();
+  const patient = params.get("patient");
+  return <Navigate to={patient ? `${paths.patient(patient)}?tab=stock` : paths.patients} replace />;
+}
+
 export function LegacyRedirect({ to }: { to: string | ((params: Record<string, string | undefined>) => string) }) {
   const params = useParams();
   return <Navigate to={typeof to === "function" ? to(params) : to} replace />;
