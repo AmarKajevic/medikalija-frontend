@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   LuBellRing,
@@ -36,11 +36,14 @@ import { DEADLINE_LABEL, useSocialDeadlines, type SocialDeadline } from "@featur
 import { buildSocialTasks, daysFrom, filterTasks, SocialTask, TaskFilter } from "@features/social/lib/tasks";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
+import DossierNumberDialog from "@features/social/ui/DossierNumberDialog";
 import { NurseIcon } from "@features/help/HelpMascot";
 import NextStepCard, { type NextAction } from "@features/social/home/NextStepCard";
 import { admissionPhases, PHASES, useSocialOverview } from "@features/social/home/overview";
 
 type PatientRow = { _id: string; name: string; lastName: string; admissionDate: string; dischargeDate?: string | null; createdAt?: string; dossierNumber?: string };
+/** Na smeštaju = ima broj dosijea; bez njega je korisnik "u pripremi" */
+const hasDossier = (p: PatientRow) => !!p.dossierNumber?.trim();
 
 /** Profil korisnika na socijalnoj sekciji (dosije, karton ili beleške) */
 const socialLink = (id: string, section: "documents" | "profile" | "notes" = "profile") => `${paths.patient(id)}?tab=social&social=${section}`;
@@ -65,6 +68,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   const [creating, setCreating] = useState(false);
   // Mesečni list praćenja: upis odmah sa početne, bez odlaska na stranicu beleški
   const [tracking, setTracking] = useState<SocialTask["patient"] | null>(null);
+  const [toNumber, setToNumber] = useState<PatientRow | null>(null);
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<TaskFilter>("all");
   const [showAll, setShowAll] = useState(false);
@@ -109,8 +113,10 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
     const q = query.trim();
     const filtered = base
       .filter((p) => !q || matchesSearch(`${p.dossierNumber ?? ""} ${p.name} ${p.lastName}`, q));
-    // Poslednji dodati korisnici prvi
-    return newestFirst(filtered);
+    // Prvo korisnici na smeštaju (imaju broj dosijea), pa oni u pripremi; u svakoj grupi poslednji dodati prvi
+    const sorted = newestFirst(filtered);
+    if (listFilter === "discharged") return sorted;
+    return [...sorted.filter(hasDossier), ...sorted.filter((p) => !hasDossier(p))];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
   }, [patients, listFilter, query]);
 
@@ -199,11 +205,19 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
               <EmptyState compact icon={<LuUsers />} title={query ? `Nema korisnika za „${query}”` : listFilter === "new" ? "Nema novih prijema u poslednjih 30 dana" : "Nema korisnika"} />
             ) : (
               <ul className="max-h-[640px] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800" aria-label="Korisnici">
-                {residents.map((p) => {
+                {residents.map((p, i) => {
                   const steps = stepsBy.get(p._id) ?? [];
                   const step = steps.find((d) => d.kind !== "tracking");
+                  // Naslov ispred prvog korisnika bez broja dosijea (samo kad ima i onih sa brojem)
+                  const preparingStart = listFilter !== "discharged" && !hasDossier(p) && i > 0 && hasDossier(residents[i - 1]!);
                   return (
-                    <li key={p._id} className="group flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-gray-50 dark:hover:bg-white/[0.02] sm:px-6">
+                    <Fragment key={p._id}>
+                    {preparingStart && (
+                      <li className="bg-gray-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/[0.03] dark:text-gray-400 sm:px-6">
+                        U pripremi — bez broja dosijea
+                      </li>
+                    )}
+                    <li className="group flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-gray-50 dark:hover:bg-white/[0.02] sm:px-6">
                       <Link to={dossierLink(p._id, step ? "procena" : "prijem")} className="flex min-w-0 flex-1 basis-56 items-center gap-3">
                         {/* Broj dosijea: prva kolona */}
                         <span className="w-24 shrink-0" title="Broj dosijea">
@@ -237,6 +251,16 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                         </span>
                       )}
                       <span className="flex gap-1.5">
+                        {!hasDossier(p) && !p.dischargeDate && (
+                          <button
+                            type="button"
+                            onClick={() => setToNumber(p)}
+                            aria-label={`Upiši broj dosijea: ${p.lastName} ${p.name}`}
+                            className="flex items-center gap-1 rounded-lg border border-dashed border-gray-300 px-2.5 py-1 text-xs font-medium text-brand-600 hover:border-brand-400 hover:bg-brand-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-brand-500/10"
+                          >
+                            + Broj dosijea
+                          </button>
+                        )}
                         <Link
                           to={dossierLink(p._id, "prijem")}
                           aria-label={`Dosije (prijem): ${p.lastName} ${p.name}`}
@@ -253,6 +277,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                         </Link>
                       </span>
                     </li>
+                    </Fragment>
                   );
                 })}
               </ul>
@@ -386,6 +411,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
       <SocialNoteDialog open={creating} onClose={() => setCreating(false)} />
       <SocialNoteDialog open={!!tracking} onClose={() => setTracking(null)} patientId={tracking?._id} patientName={tracking ? `${tracking.name} ${tracking.lastName}` : undefined} tracking />
       <NewResidentDialog open={adding} onClose={() => setAdding(false)} />
+      <DossierNumberDialog patient={toNumber} onClose={() => setToNumber(null)} />
     </>
   );
 }

@@ -49,3 +49,18 @@ describe("PatientHeader: specifikacija", () => {
     expect(screen.queryByRole("button", { name: "Vanstandardni period" })).toBeNull();
   });
 });
+
+describe("PatientHeader: boja po statusu", () => {
+  it("na smeštaju zeleno, otpušten sivo", () => {
+    const active = renderWithProviders(<PatientHeader patient={patient} canManage={false} onOpenSpecification={noop} />);
+    const box = active.container.querySelector("[data-status]")!;
+    expect(box).toHaveAttribute("data-status", "active");
+    expect(box.className).toContain("bg-success-50");
+    active.unmount();
+
+    const gone = renderWithProviders(<PatientHeader patient={{ ...patient, dischargeDate: "2026-12-01T00:00:00Z" } as Patient} canManage={false} onOpenSpecification={noop} />);
+    const grey = gone.container.querySelector("[data-status]")!;
+    expect(grey).toHaveAttribute("data-status", "discharged");
+    expect(grey.className).toContain("bg-gray-200");
+  });
+});

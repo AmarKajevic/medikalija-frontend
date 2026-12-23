@@ -11,11 +11,16 @@ export interface SocialContact {
   name: string;
   relation: string;
   phone: string;
+  /** Drugi broj telefona (srodnik često ima dva); stari zapisi ga nemaju */
+  phone2?: string;
   email: string;
   address: string;
   emergency: boolean;
   note: string;
 }
+
+/** Svi brojevi telefona kontakta, npr. "064 111, 011 222" */
+export const contactPhones = (c: Pick<SocialContact, "phone" | "phone2">) => [c.phone, c.phone2].filter((x) => x?.trim()).join(", ");
 
 export type ApplicantKind = "" | "self" | "self_relative" | "relative" | "relative_self" | "guardian" | "other";
 
@@ -106,13 +111,13 @@ export interface SocialProfileInput {
   dossierNumber: string;
   accommodation: string;
   /** Socijalni status (ranije "Penzija") */
-  pensionType: "" | "old_age" | "family" | "disability" | "foreign" | "none" | "employed" | "unemployed" | "other";
+  pensionType: "" | "old_age" | "family" | "disability" | "foreign" | "none" | "employed" | "unemployed" | "tnp" | "other";
   incomeNote: string;
   /** Redovna lična primanja: iznos (npr. "38.500 dinara") — ide u obrasce */
   incomeAmount: string;
   /** Stari ključ ("family"...) ili tekst izbora ("svojom penzijom + porodica") */
   payer: string;
-  legalCapacity: "" | "full" | "partial" | "none";
+  legalCapacity: "" | "full" | "partial" | "none" | "temporary";
   guardian: { name: string; relation: string; address: string; phone: string; decisionNumber: string; decisionDate: string | null; authority: string };
   trustedPerson: { name: string; relation: string; phone: string };
   placementBasis: "" | "contract" | "csr";
@@ -254,11 +259,39 @@ export function formatAmountText(value: string): string {
   });
 }
 /** Ime iz "Prezime i ime": bez prezimena korisnika, inače bez prve reči (prezimena) */
+/** Reč bez velikih slova i kvačica, za poređenje prezimena ("Kapetanović" ≈ "kapetanovic") */
+const plain = (w: string) => w.toLocaleLowerCase("sr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "dj");
+/** Broj slova koja se razlikuju (Levenštajn), za prezime upisano sa greškom u kucanju */
+function distance(a: string, b: string) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * Ime iz "Prezime Ime" ili "Ime Prezime": prezime je reč jednaka prezimenu korisnika (i sa greškom od
+ * jednog-dva slova), inače jedina reč na -ić; ako se ne može odrediti, prva reč je prezime.
+ */
 function firstNameOf(full: string | null | undefined, lastName: string) {
   const words = (full ?? "").trim().split(/\s+/).filter(Boolean);
-  const own = words.filter((w) => w.toLocaleLowerCase("sr") !== lastName.trim().toLocaleLowerCase("sr"));
-  if (own.length && own.length < words.length) return own.join(" ");
-  return (words.length > 1 ? words.slice(1) : words).join(" ");
+  if (words.length < 2) return words.join(" ");
+  const last = plain(lastName.trim());
+  const rest = (i: number) => words.filter((_, j) => j !== i).join(" ");
+  if (last) {
+    const exact = words.findIndex((w) => plain(w) === last);
+    if (exact >= 0) return rest(exact);
+    if (last.length >= 5) {
+      const near = words.findIndex((w) => distance(plain(w), last) <= 2);
+      if (near >= 0) return rest(near);
+    }
+  }
+  const ic = words.map((w, i) => (/i[cć]$/i.test(w) ? i : -1)).filter((i) => i >= 0);
+  if (ic.length === 1) return rest(ic[0]!);
+  return words.slice(1).join(" ");
 }
 
 /**
@@ -309,7 +342,12 @@ export const LEGAL_CAPACITY_LABEL: Record<string, string> = {
   full: "poslovno sposoban",
   partial: "delimično lišen poslovne sposobnosti",
   none: "potpuno lišen poslovne sposobnosti",
+  temporary: "privremeno starateljstvo",
 };
+/** Poslovna sposobnost za koju se upisuje staratelj */
+export const needsGuardian = (c?: string) => c === "partial" || c === "none" || c === "temporary";
+/** Školska sprema: izbor iz liste (čuva se tekst, pa stari slobodan unos ostaje) */
+export const EDUCATION_OPTIONS = ["Bez škole", "Osnovna škola (OŠ)", "Srednja stručna sprema (SSS)", "Visoka stručna sprema (VSS)"];
 export const PLACEMENT_LABEL: Record<string, string> = { contract: "ugovor sa korisnikom / porodicom", csr: "rešenje / uput centra za socijalni rad" };
 /** Stari ključevi izbora "Ko plaća smeštaj" (novi zapisi čuvaju sam tekst) */
 export const PAYER_LABEL: Record<string, string> = { resident: "svojom penzijom", family: "porodica", csr: "CSR / opština", mixed: "više platilaca", other: "drugo" };
@@ -346,6 +384,7 @@ export const SOCIAL_STATUS_LABEL: Record<string, string> = {
   none: "bez penzije",
   employed: "u radnom odnosu",
   unemployed: "nezaposleno lice",
+  tnp: "TNP (tuđa nega i pomoć)",
   other: "drugo",
 };
 /** Tekst socijalnog statusa; stari zapisi su imali slobodan tekst ("drugo" ili ništa izabrano) */
@@ -415,20 +454,22 @@ export function changedFields<T extends object>(before: T, after: T): Partial<T>
 }
 
 /** Šta još nedostaje u dosijeu (za podsetnik i procenat popunjenosti) */
-export function missingInfo(basics: PatientBasics, p: SocialProfileInput): string[] {
-  const checks: Array<[boolean, string]> = [
-    [!!basics.dateOfBirth, "datum rođenja"],
-    [!!basics.address, "adresa"],
-    [!!p.jmbg, "JMBG"],
-    [!!p.healthInsuranceNumber, "LBO"],
-    [!!p.placementBasis, "osnov smeštaja"],
-    [!!p.legalCapacity, "poslovna sposobnost"],
-    [p.contacts.length > 0, "kontakt porodice"],
-    [!!p.assignedStaff, "zaduženi zaposleni"],
+/** Osnovne provere kartona: [popunjeno, ključ polja za skok (FIELD_TARGETS), opis] */
+export function infoChecks(basics: PatientBasics, p: SocialProfileInput): Array<[boolean, string, string]> {
+  return [
+    [!!basics.dateOfBirth, "datum_rodjenja", "datum rođenja"],
+    [!!basics.address, "adresa", "adresa"],
+    [!!p.jmbg, "jmbg", "JMBG"],
+    [!!p.healthInsuranceNumber, "lbo", "LBO"],
+    [!!p.placementBasis, "osnov_smestaja", "osnov smeštaja"],
+    [!!p.legalCapacity, "poslovna_sposobnost", "poslovna sposobnost"],
+    [p.contacts.length > 0, "kontakti", "kontakt porodice"],
+    [!!p.assignedStaff, "zaduzeni", "zaduženi zaposleni"],
   ];
-  return checks.filter(([ok]) => !ok).map(([, label]) => label);
 }
-export const DOSSIER_CHECKS = 8;
+/** Šta od osnovnih podataka nedostaje: [ključ, opis] */
+export const missingInfoKeys = (basics: PatientBasics, p: SocialProfileInput): Array<[string, string]> =>
+  infoChecks(basics, p).filter(([ok]) => !ok).map(([, key, label]) => [key, label]);
 
 // ── Dokumenti ───────────────────────────────────────────────────────────
 
@@ -528,7 +569,7 @@ export const DOC_TYPES: Record<DocType, DocTypeMeta> = {
     short: "Anamnestički list",
     form: "4",
     article: "DS-2",
-    description: "Raniji zapis. List se sada popunjava u kartonu (kartica „Socijalno-zdravstveni podaci“).",
+    description: "Raniji zapis. List se sada popunjava u kartonu (kartica „Socijalno-anamnestički podaci“).",
     legacy: true,
     sections: [
       S("mobility", "II.1 Pokretljivost"),

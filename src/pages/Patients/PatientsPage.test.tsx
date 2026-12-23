@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { renderWithProviders } from "../../test/render";
 import type { User } from "@shared/types/index";
 
@@ -12,7 +12,7 @@ vi.mock("@features/patients/hooks/usePatients", async (orig) => ({
     isError: false,
     data: {
       patients: [
-        { _id: "1", name: "Milica", lastName: "Jovanović", dateOfBirth: "1938-04-12T00:00:00Z", admissionDate: "2026-09-25T00:00:00Z", contactPerson: "Jovan", createdAt: "2026-09-25T08:00:00Z" },
+        { _id: "1", name: "Milica", lastName: "Jovanović", dateOfBirth: "1938-04-12T00:00:00Z", admissionDate: "2026-09-25T00:00:00Z", contactPerson: "Jovan", createdAt: "2026-09-25T08:00:00Z", dossierNumber: "SR-2026/001" },
         { _id: "2", name: "Ljubica", lastName: "Živković", dateOfBirth: "1935-01-20T00:00:00Z", admissionDate: "2026-10-22T00:00:00Z", createdAt: "2026-10-22T08:00:00Z" },
         { _id: "3", name: "Stevan", lastName: "Đurić", dateOfBirth: "1939-06-11T00:00:00Z", admissionDate: "2025-10-01T00:00:00Z", dischargeDate: "2026-10-17T00:00:00Z" },
       ],
@@ -21,6 +21,7 @@ vi.mock("@features/patients/hooks/usePatients", async (orig) => ({
 }));
 vi.mock("@features/patients/hooks/useDeletePatient", () => ({ useDeletePatient: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("@features/social/ui/NewResidentDialog", () => ({ default: ({ open }: { open: boolean }) => (open ? <p>dijalog novi korisnik</p> : null) }));
+vi.mock("@features/social/ui/DossierNumberDialog", () => ({ default: ({ patient }: { patient: { name: string } | null }) => (patient ? <p>broj dosijea za {patient.name}</p> : null) }));
 vi.mock("@features/patients/ui/profile/DischargeDialog", () => ({ default: ({ patient }: { patient: { name: string } }) => <p>otpust {patient.name}</p> }));
 vi.mock("@features/patients/ui/PurgePatientDialog", () => ({ default: ({ patient }: { patient: { name: string } | null }) => (patient ? <p>trajno brisanje {patient.name}</p> : null) }));
 
@@ -35,9 +36,24 @@ beforeEach(() => {
 
 describe("PatientsPage", () => {
   it("podrazumevano prikazuje pacijente na smeštaju, poslednji dodati prvi", () => {
+    auth.user = { _id: "n", name: "Sanja", lastName: "S", email: "", role: "nurse" };
     renderWithProviders(<PatientsPage />);
     expect(names()).toEqual(["Ljubica Živković", "Milica Jovanović"]);
     expect(screen.getByRole("tab", { name: /Na smeštaju/ })).toHaveTextContent("2");
+    // Sestra vidi sve aktivne zajedno — bez kartice "U pripremi"
+    expect(screen.queryByRole("tab", { name: /U pripremi/ })).not.toBeInTheDocument();
+  });
+
+  it("socijalni radnik i uprava: na smeštaju su oni sa brojem dosijea, bez broja su 'U pripremi'", async () => {
+    const { user } = renderWithProviders(<PatientsPage />);
+    expect(names()).toEqual(["Milica Jovanović"]);
+    expect(screen.getByRole("tab", { name: /Na smeštaju/ })).toHaveTextContent("1");
+    await user.click(screen.getByRole("tab", { name: /U pripremi/ }));
+    expect(names()).toEqual(["Ljubica Živković"]);
+    expect(within(screen.getAllByRole("row")[1]!).getByText(/U pripremi/)).toBeInTheDocument();
+    // Broj dosijea se upisuje odmah iz liste
+    await user.click(screen.getByRole("button", { name: "Upiši broj dosijea: Ljubica Živković" }));
+    expect(screen.getByText("broj dosijea za Ljubica")).toBeInTheDocument();
   });
 
   it("tab 'Otpušteni' i pretraga bez dijakritika", async () => {

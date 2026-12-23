@@ -17,7 +17,7 @@ import ServiceFields from "@features/supplies/ui/ServiceFields";
 import { emptyService, serviceChosen, serviceError, serviceToEntry, type ServiceDraft } from "@features/supplies/serviceDraft";
 import { useQueryClient } from "@tanstack/react-query";
 
-/** Kartica "Dodatne usluge" pored osnovnih, detaljnih i socijalno-zdravstvenih podataka */
+/** Kartice: socijalno-anamnestički podaci (DS-2, prva), prijem i ugovor, dodatne usluge */
 type DialogMode = FormMode | "services";
 const SERVICE_KINDS: SupplyKind[] = ["laundry", "hygiene", "physio"];
 type Services = Record<SupplyKind, ServiceDraft>;
@@ -35,15 +35,16 @@ interface Draft {
 // da se ništa ne izgubi ako se prozor slučajno zatvori.
 const DRAFT_KEY = "medikalija:new-resident-draft";
 const EMPTY_BASICS: PatientBasics = { name: "", lastName: "", dateOfBirth: "", address: "" };
-const emptyDraft = (): Draft => ({ mode: "basic", basics: { ...EMPTY_BASICS }, admissionDate: todayIso(), profile: structuredClone(EMPTY_PROFILE), services: emptyServices() });
+const emptyDraft = (): Draft => ({ mode: "social", basics: { ...EMPTY_BASICS }, admissionDate: todayIso(), profile: structuredClone(EMPTY_PROFILE), services: emptyServices() });
 
 const readDraft = (): Draft | null => {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Draft;
-    // Stari nesačuvan unos (pre "Dodatnih usluga")
-    return { ...d, services: { ...emptyServices(), ...(d.services ?? {}) } };
+    // Stari nesačuvan unos (pre "Dodatnih usluga"; kartica "Osnovni podaci" više ne postoji)
+    const mode: DialogMode = d.mode === "detailed" || d.mode === "services" ? d.mode : "social";
+    return { ...d, mode, services: { ...emptyServices(), ...(d.services ?? {}) } };
   } catch {
     return null;
   }
@@ -59,8 +60,8 @@ const writeDraft = (d: Draft | null) => {
 const isEmpty = (d: Draft) =>
   !d.basics.name.trim() && !d.basics.lastName.trim() && Object.keys(changedFields(EMPTY_PROFILE, d.profile)).length === 0 && !SERVICE_KINDS.some((k) => serviceChosen(k, d.services[k]));
 
-// Novi korisnik: osnovni podaci (brz unos) ili detaljni (sve za dokumentaciju). Obavezni su samo
-// ime, prezime i datum prijema; ostalo se dopunjuje kasnije u dosijeu.
+// Novi korisnik: počinje socijalno-anamnestičkim podacima (DS-2) — oni se prepisuju u sve obrasce;
+// "Prijem i ugovor" ima samo ono čega u DS-2 nema. Obavezni su samo ime, prezime i datum prijema.
 export default function NewResidentDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const formId = useId();
   const navigate = useNavigate();
@@ -107,7 +108,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
     e.preventDefault();
     setSubmitted(true);
     const { basics, profile, admissionDate } = draft;
-    if (!basics.name.trim() || !basics.lastName.trim() || !admissionDate) return;
+    if (!basics.name.trim() || !basics.lastName.trim() || !admissionDate) return setDraft((d) => ({ ...d, mode: "social" }));
     const jmbg = jmbgCheck(profile.jmbg, basics.dateOfBirth);
     if (jmbg.invalid) return notify.error("JMBG nije ispravan. Ispravite ga ili ga obrišite i dopunite kasnije.");
     if (jmbg.mismatch) return notify.error("Datum rođenja se ne slaže sa JMBG-om.");
@@ -183,9 +184,8 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
             value={draft.mode}
             onChange={(mode) => setDraft((d) => ({ ...d, mode }))}
             items={[
-              { value: "basic", label: "Osnovni podaci" },
-              { value: "detailed", label: "Detaljni podaci" },
-              { value: "social", label: "Socijalno-zdravstveni podaci" },
+              { value: "social", label: "Socijalno-anamnestički podaci" },
+              { value: "detailed", label: "Prijem i ugovor" },
               { value: "services", label: "Dodatne usluge" },
             ]}
           />
@@ -209,6 +209,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
           ) : (
           <ResidentFormFields
             mode={draft.mode}
+            variant="admission"
             basics={draft.basics}
             onBasics={(patch) => setDraft((d) => ({ ...d, basics: { ...d.basics, ...patch } }))}
             profile={draft.profile}

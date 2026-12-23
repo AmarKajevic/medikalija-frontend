@@ -76,6 +76,10 @@ describe("SocialHome", () => {
     expect(within(list).getByText("Jovanović Milica")).toBeInTheDocument();
     expect(within(list).getByText("Korisnik Stari")).toBeInTheDocument();
     expect(within(list).getByText("novi")).toBeInTheDocument();
+    // Prvo korisnici sa brojem dosijea, pa "U pripremi" (bez broja)
+    const text = list.textContent!;
+    expect(text.indexOf("Jovanović Milica")).toBeLessThan(text.indexOf("U pripremi — bez broja dosijea"));
+    expect(text.indexOf("U pripremi — bez broja dosijea")).toBeLessThan(text.indexOf("Korisnik Stari"));
     expect(screen.getByRole("link", { name: "Dosije (prijem): Jovanović Milica" })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=prijem");
     expect(screen.getByRole("link", { name: "Karton: Jovanović Milica" })).toHaveAttribute("href", "/patients/p1?tab=social&social=profile");
 
