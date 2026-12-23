@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { LuCheck, LuLayers, LuPlus, LuSearch, LuTrash2 } from "react-icons/lu";
 import PageHeader from "@shared/ui/page/PageHeader";
+import CombinationTabs from "@widgets/combinations/CombinationTabs";
 import { Card, CardHeader } from "@shared/ui/card/Card";
 import Button from "@shared/ui/button/Button";
 import Dialog, { ConfirmDialog } from "@shared/ui/dialog/Dialog";
@@ -139,7 +140,7 @@ export default function CombinationsPage() {
   return (
     <>
       <PageHeader
-        title="Kombinacije analiza"
+        title="Kombinacije"
         description="Grupe analiza koje se jednim klikom dodaju u specifikaciju pacijenta."
         actions={
           <Button size="sm" startIcon={<LuPlus className="h-4 w-4" />} onClick={() => setDialog({ type: "create" })}>
@@ -147,6 +148,8 @@ export default function CombinationsPage() {
           </Button>
         }
       />
+
+      <CombinationTabs value="analyses" />
 
       <div className="mb-6 max-w-sm">
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pretraži kombinacije ili analize..." leading={<LuSearch className="h-4 w-4" />} aria-label="Pretraga kombinacija" />

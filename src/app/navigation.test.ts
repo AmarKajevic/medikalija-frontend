@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navigationFor } from "./navigation";
+import { isActive, isFolded, navigationFor } from "./navigation";
 import { isManager, paths } from "./paths";
 import { stockStatus } from "@features/inventory/model";
 import { eventColorClass, normalizeEventColor } from "@features/calendar/colors";
@@ -8,7 +8,7 @@ const labels = (role: string) => navigationFor(role).flatMap((g) => g.items.map(
 
 describe("navigacija po ulogama", () => {
   it("sestra vidi samo stranice kojima ima pristup", () => {
-    expect(labels("nurse")).toEqual(["Početna", "Korisnici", "Rad doktora", "Kalendar", "Lekarski izveštaji", "Potrošni materijali", "Porodične zalihe"]);
+    expect(labels("nurse")).toEqual(["Početna", "Korisnici", "Rad doktora", "Kalendar", "Lekarski izveštaji", "Potrošni materijali"]);
   });
 
   it("negovateljica: korisnici (unos nege na profilu) i kalendar, bez zaliha i lekova", () => {
@@ -19,18 +19,37 @@ describe("navigacija po ulogama", () => {
     expect(labels("doctor")).toEqual(["Početna", "Korisnici", "Kalendar", "Lekarski izveštaji", "Socijalni karton"]);
   });
 
-  it("socijalni radnik: pacijenti, kalendar, socijalni karton, perionica veša, higijenski paket i dodatna fizikalna", () => {
-    expect(labels("social-worker")).toEqual(["Početna", "Korisnici", "Kalendar", "Socijalni karton", "Usluge perionice veša", "Higijenski paket", "Dodatne fizikalne terapije"]);
+  it("socijalni radnik: pacijenti, kalendar, socijalni karton i dodatne usluge", () => {
+    expect(labels("social-worker")).toEqual(["Početna", "Korisnici", "Kalendar", "Socijalni karton", "Dodatne usluge"]);
   });
 
-  it("perionicu i higijenski paket vide admin i socijalni radnik, ne sestra", () => {
-    expect(labels("admin")).toEqual(expect.arrayContaining(["Usluge perionice veša", "Higijenski paket"]));
-    expect(labels("nurse")).not.toContain("Higijenski paket");
+  it("perionica, higijenski paket i dodatna fizikalna su jedna stavka (kartice), vide je admin i socijalni radnik", () => {
+    expect(labels("admin")).toContain("Dodatne usluge");
+    expect(labels("nurse")).not.toContain("Dodatne usluge");
+    for (const old of ["Usluge perionice veša", "Higijenski paket", "Dodatne fizikalne terapije"]) expect(labels("admin")).not.toContain(old);
+    const item = navigationFor("admin").flatMap((g) => g.items).find((i) => i.label === "Dodatne usluge")!;
+    for (const path of [paths.laundry, paths.hygiene, paths.physioExtras]) expect(isActive(item, path)).toBe(true);
+    expect(isActive(item, paths.patients)).toBe(false);
+  });
+
+  it("porodične zalihe nisu u meniju: vode se na profilu korisnika", () => {
+    for (const role of ["admin", "main-nurse", "nurse"]) expect(labels(role)).not.toContain("Porodične zalihe");
+  });
+
+  it("velike grupe šifarnika su podrazumevano skupljene, a izbor korisnika se poštuje", () => {
+    const groups = navigationFor("admin");
+    const folded = (folds: Record<string, boolean> = {}) => groups.filter((g) => isFolded(g, folds)).map((g) => g.label);
+    expect(groups.map((g) => g.label)).toEqual([undefined, "Službe", "Zalihe", "Šifarnici", "Tim"]);
+    // Šifarnici imaju dve stavke (Kombinacije, Šabloni i cene) — ostaju otvoreni
+    expect(folded()).toEqual(["Zalihe", "Tim"]);
+    expect(folded({ Tim: false, Službe: true })).toEqual(["Službe", "Zalihe"]);
+    // Sestra ima jednu stavku u zalihama — ne skuplja se
+    expect(navigationFor("nurse").filter((g) => isFolded(g, {}))).toEqual([]);
   });
 
   it("uprava vidi sve, uključujući lekove, rezervu i osoblje", () => {
     for (const role of ["admin", "main-nurse"]) {
-      expect(labels(role)).toEqual(expect.arrayContaining(["Lekovi", "Rezerva lekova", "Osoblje", "Analize", "Kalendar"]));
+      expect(labels(role)).toEqual(expect.arrayContaining(["Lekovi", "Rezerva lekova", "Osoblje", "Kombinacije", "Šabloni i cene", "Kalendar"]));
     }
   });
 
@@ -51,6 +70,19 @@ describe("navigacija po ulogama", () => {
     expect(paths.physioPrices).toBe("/templates/physio");
   });
 
+  it("sve cene su u Šabloni i cene; kombinacije su jedna stavka", () => {
+    for (const old of ["Analize", "Kombinacije analiza", "Kombinacije stavki"]) {
+      expect(labels("admin")).not.toContain(old);
+      expect(labels("main-nurse")).not.toContain(old);
+    }
+    expect(labels("admin").filter((l) => l === "Kombinacije")).toHaveLength(1);
+    const admin = navigationFor("admin").flatMap((g) => g.items).find((i) => i.label === "Kombinacije")!;
+    expect(isActive(admin, paths.bundles) && isActive(admin, paths.combinations)).toBe(true);
+    const nurse = navigationFor("main-nurse").flatMap((g) => g.items).find((i) => i.label === "Kombinacije")!;
+    expect(nurse.to).toBe(paths.combinations);
+    expect(paths.analyses).toBe("/templates/analyses");
+  });
+
   it("podešavanja ustanove vidi samo direktor", () => {
     expect(labels("admin")).toContain("Podešavanja");
     expect(labels("main-nurse")).not.toContain("Podešavanja");
@@ -62,7 +94,7 @@ describe("navigacija po ulogama", () => {
   });
 
   it("prazne grupe se ne prikazuju", () => {
-    expect(navigationFor("nurse").map((g) => g.label)).toEqual([undefined, "Ambulanta", "Zalihe"]);
+    expect(navigationFor("nurse").map((g) => g.label)).toEqual([undefined, "Službe", "Zalihe"]);
   });
 });
 

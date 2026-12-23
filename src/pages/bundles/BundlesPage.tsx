@@ -1,6 +1,7 @@
 import { FormEvent, useId, useMemo, useState } from "react";
 import { LuBoxes, LuPencil, LuPlus, LuSearch, LuTrash2, LuX } from "react-icons/lu";
 import PageHeader from "@shared/ui/page/PageHeader";
+import CombinationTabs from "@widgets/combinations/CombinationTabs";
 import { Card } from "@shared/ui/card/Card";
 import Field from "@shared/ui/form/Field";
 import { Input, Select } from "@shared/ui/form/controls";
@@ -53,7 +54,7 @@ export default function BundlesPage() {
   return (
     <>
       <PageHeader
-        title="Kombinacije stavki"
+        title="Kombinacije"
         description="Unapred složene grupe lekova, potrošnog materijala, analiza, usluga i troškova. U specifikaciji se dodaju jednim klikom (Dodaj → Kombinacija)."
         actions={
           <Button startIcon={<LuPlus className="h-4 w-4" />} onClick={() => setEditor("new")}>
@@ -61,6 +62,7 @@ export default function BundlesPage() {
           </Button>
         }
       />
+      <CombinationTabs value="items" />
 
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">

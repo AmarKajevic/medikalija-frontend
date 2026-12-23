@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { LuEllipsis, LuFlaskConical, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
-import PageHeader from "@shared/ui/page/PageHeader";
+import SectionHeader from "@shared/ui/page/SectionHeader";
 import DataTable, { Column } from "@shared/ui/data-table/DataTable";
 import Button from "@shared/ui/button/Button";
 import ActionMenu from "@shared/ui/menu/ActionMenu";
@@ -83,7 +83,8 @@ function AnalysisDialog({ open, onClose, analysis, all }: { open: boolean; onClo
   );
 }
 
-export default function AnalysesPage() {
+// Cenovnik laboratorijskih analiza (u "Šabloni i cene"); analize se grupišu u kombinacije
+export default function AnalysesSection() {
   const { data, isLoading, isError, refetch } = useGetAnalyses();
   const remove = useDeleteAnalysis();
   const analyses: Analysis[] = data?.analyses ?? [];
@@ -117,7 +118,7 @@ export default function AnalysesPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionHeader
         title="Analize"
         description="Šifarnik laboratorijskih analiza i cena. Analize se grupišu u kombinacije koje se dodaju u specifikaciju."
         actions={

@@ -14,6 +14,7 @@ vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user
 import SuppliesPage from "@pages/supplies/SuppliesPage";
 import SupplyReview from "./ui/SupplyReview";
 import PatientFacts from "./ui/PatientFacts";
+import { LaundryPricesSection } from "@pages/catalog/sections/SupplyPricesSection";
 
 const option = { _id: "o1", kind: "laundry", name: "Pranje i peglanje", priceRSD: 2500, active: true };
 const pendingEntry = {
@@ -58,7 +59,10 @@ beforeEach(() => {
 describe("Usluge perionice veša", () => {
   it("socijalni radnik: od doma ide upravi na odobrenje, sa iznosom", async () => {
     const { user } = renderWithProviders(<SuppliesPage kind="laundry" />);
-    expect(await screen.findByRole("heading", { name: "Usluge perionice veša" })).toBeInTheDocument();
+    // Jedna stranica "Dodatne usluge", kartica za perionicu je izabrana
+    expect(await screen.findByRole("heading", { name: "Dodatne usluge" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Usluge perionice veša" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Higijenski paket" })).toHaveAttribute("aria-selected", "false");
     await user.click(screen.getByLabelText("Korisnik"));
     await user.click(await screen.findByRole("option", { name: /Jovanović Milica/ }));
     await waitFor(() => expect(screen.getByLabelText("Paket")).toBeEnabled());
@@ -74,12 +78,21 @@ describe("Usluge perionice veša", () => {
     expect(notify.success).toHaveBeenCalledWith("Poslato upravi na odobrenje.");
   });
 
-  it("dva izbora: od doma i od porodice/drugo (polje Ko tačno); nova opcija u cenovniku", async () => {
+  it("dva izbora: od doma i od porodice/drugo (polje Ko tačno); paketi i cene nisu ovde", async () => {
     const { user } = renderWithProviders(<SuppliesPage kind="laundry" />);
     await user.click(await screen.findByText("Od porodice, srodnika, staratelja ili drugo"));
     expect(screen.queryByText("Od srodnika")).toBeNull();
     expect(screen.getByLabelText("Ko tačno")).toBeInTheDocument();
+    // Cene se vode u "Šabloni i cene"
+    expect(screen.queryByLabelText("Nova opcija")).toBeNull();
+    expect(screen.queryByLabelText("Cena (RSD)")).toBeNull();
+  });
 
+  it("Šabloni i cene → Perionica veša: nova opcija sa cenom", async () => {
+    auth.user.role = "admin";
+    const { user } = renderWithProviders(<LaundryPricesSection />);
+    expect(await screen.findByRole("heading", { name: "Usluge perionice veša" })).toBeInTheDocument();
+    expect(await screen.findByText("Pranje i peglanje")).toBeInTheDocument();
     api.post.mockResolvedValueOnce({ data: { option: { ...option, _id: "o2", name: "Hemijsko čišćenje" } } });
     await user.type(screen.getByLabelText("Nova opcija"), "Hemijsko čišćenje");
     await user.type(screen.getByLabelText("Cena (RSD)"), "1.500");
@@ -112,7 +125,7 @@ describe("odobravanje i karton", () => {
 describe("dodatne fizikalne terapije i mesečne usluge", () => {
   it("fizikalna: samo evidencija — bez cene, bez od koga je i bez naplate", async () => {
     const { user } = renderWithProviders(<SuppliesPage kind="physio" />);
-    expect(await screen.findByRole("heading", { name: "Dodatne fizikalne terapije" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Dodatne fizikalne terapije" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(/ne ide u specifikaciju/)).toBeInTheDocument();
     expect(screen.queryByText("Od doma")).toBeNull();
     expect(screen.queryByLabelText(/Naplaćuje se svakog meseca/)).toBeNull();

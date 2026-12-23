@@ -1,7 +1,8 @@
-import { Link, NavLink, useLocation } from "react-router";
-import { LuPanelLeftClose, LuPanelLeftOpen, LuX } from "react-icons/lu";
+import { useState } from "react";
+import { Link, useLocation } from "react-router";
+import { LuChevronDown, LuPanelLeftClose, LuPanelLeftOpen, LuX } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
-import { navigationFor, NavItem } from "@app/navigation";
+import { isActive, isFolded, navigationFor } from "@app/navigation";
 import { isManager, paths } from "@app/paths";
 import { usePendingSummary } from "@features/nurse-entries/model";
 import { useFacility } from "@entities/facility/facility";
@@ -15,16 +16,31 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-function isActive(item: NavItem, pathname: string) {
-  if (item.to === "/") return pathname === "/";
-  return item.matchPrefix ? pathname === item.to || pathname.startsWith(`${item.to}/`) : pathname === item.to;
-}
+// Skupljene/otvorene grupe menija (zalihe, medicina, tim): izbor se pamti u pregledaču
+const FOLD_KEY = "medikalija.nav.folded";
+const readFolds = (): Record<string, boolean> => {
+  try {
+    return JSON.parse(localStorage.getItem(FOLD_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
 
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const groups = navigationFor(user?.role);
   const pending = usePendingSummary(isManager(user?.role)).data?.total ?? 0;
+  const [folds, setFolds] = useState(readFolds);
+  const toggleFold = (label: string, folded: boolean) => {
+    const next = { ...folds, [label]: !folded };
+    setFolds(next);
+    try {
+      localStorage.setItem(FOLD_KEY, JSON.stringify(next));
+    } catch {
+      /* privatni režim: samo za ovu sesiju */
+    }
+  };
 
   return (
     <nav aria-label="Glavna navigacija" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
@@ -37,23 +53,38 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           </linearGradient>
         </defs>
       </svg>
-      {groups.map((group, gi) => (
+      {groups.map((group, gi) => {
+        // Grupa sa otvorenom stranicom se uvek vidi; uski meni (samo ikonice) prikazuje sve
+        const hasActive = group.items.some((i) => isActive(i, pathname));
+        const folded = !collapsed && !hasActive && isFolded(group, folds);
+        const listId = `nav-group-${gi}`;
+        return (
         <div key={group.label ?? gi}>
           {group.label &&
             (collapsed ? (
               <div className="mx-3 mb-2 h-px bg-gray-200 dark:bg-gray-800" />
             ) : (
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                {group.label}
-              </p>
+              <button
+                type="button"
+                onClick={() => toggleFold(group.label!, folded)}
+                disabled={hasActive}
+                aria-expanded={!folded}
+                aria-controls={listId}
+                className="mb-1.5 flex w-full items-center gap-1 rounded-md px-3 py-0.5 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-400 transition hover:text-gray-700 disabled:cursor-default disabled:hover:text-gray-400 dark:text-gray-500 dark:hover:text-gray-300"
+              >
+                <span className="flex-1">{group.label}</span>
+                {folded && <span className="font-medium normal-case tracking-normal text-gray-400">{group.items.length}</span>}
+                <LuChevronDown className={`h-3.5 w-3.5 transition-transform ${folded ? "-rotate-90" : ""} ${hasActive ? "opacity-0" : ""}`} aria-hidden="true" />
+              </button>
             ))}
-          <ul className="space-y-0.5">
+          {!folded && (
+          <ul id={listId} className="space-y-0.5">
             {group.items.map((item) => {
               const active = isActive(item, pathname);
               const count = item.badge === "approvals" ? pending : 0;
               return (
                 <li key={item.to}>
-                  <NavLink
+                  <Link
                     to={item.to}
                     onClick={onNavigate}
                     onMouseEnter={() => prefetchRoute(item.to)}
@@ -78,13 +109,15 @@ function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                         {count > 99 ? "99+" : count}
                       </span>
                     )}
-                  </NavLink>
+                  </Link>
                 </li>
               );
             })}
           </ul>
+          )}
         </div>
-      ))}
+        );
+      })}
     </nav>
   );
 }

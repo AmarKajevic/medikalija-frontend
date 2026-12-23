@@ -1,21 +1,18 @@
-import { FormEvent, useEffect, useId, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
-import { LuArchive, LuInfo, LuPackageOpen, LuPencil, LuTrash2 } from "react-icons/lu";
-import { useAuth } from "@app/providers/AuthContext";
-import { isManager } from "@app/paths";
-import PageHeader from "@shared/ui/page/PageHeader";
+import { FormEvent, useEffect, useId, useState } from "react";
+import { LuArchive, LuEllipsis, LuInfo, LuPackageOpen, LuPencil, LuTrash2, LuUndo2 } from "react-icons/lu";
 import { Card, CardBody, CardHeader } from "@shared/ui/card/Card";
 import Tabs from "@shared/ui/tabs/Tabs";
 import Field from "@shared/ui/form/Field";
-import { Input, Select } from "@shared/ui/form/controls";
+import { Input } from "@shared/ui/form/controls";
 import Button from "@shared/ui/button/Button";
+import Badge from "@shared/ui/badge/Badge";
+import ActionMenu from "@shared/ui/menu/ActionMenu";
 import Dialog, { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import StockCombobox from "@shared/ui/combobox/StockCombobox";
 import EmptyState from "@shared/ui/feedback/EmptyState";
 import { Skeleton } from "@shared/ui/feedback/Spinner";
 import { notify } from "@shared/lib/notify";
 import { formatQty } from "@shared/lib/format";
-import { usePatients } from "@features/patients/hooks/usePatients";
 import { useMedicineOptions } from "@features/medicine/hooks/useMedicineOptions";
 import { useArticleOptions } from "@features/articles/ui/useArticleOptions";
 import { useGetPatientStockArticles } from "@features/articles/hooks/useGetPatientStockArticles";
@@ -30,12 +27,16 @@ import {
   useRemoveFamilyMedicine,
   useSetFamilyMedicine,
 } from "@features/inventory/familyStock";
+import { useReserve } from "@features/inventory/reserve";
+import ReserveDialogs, { type ReserveAction } from "@features/inventory/ui/ReserveDialogs";
+
+// Porodične zalihe jednog korisnika: unos (šta je porodica donela), trenutno stanje i — za upravu —
+// njegovi lekovi u rezervi. Isto na stranici "Porodične zalihe" i u kartici "Zalihe" na profilu.
 
 const num = (v: string) => Number(v.replace(",", ".")) || 0;
-type PatientLite = { _id: string; name: string; lastName: string; dischargeDate?: string | null };
 type CatalogItem = { _id: string; name: string; unitsPerPackage?: number };
 
-function AddFamilyStockForm({ patientId }: { patientId: string }) {
+export function AddFamilyStockForm({ patientId, onAdded }: { patientId: string; /** Posle uspešnog unosa (npr. zatvaranje prozora) */ onAdded?: () => void }) {
   const id = useId();
   const [kind, setKind] = useState<InventoryKind>("medicine");
   const [itemId, setItemId] = useState("");
@@ -70,6 +71,7 @@ function AddFamilyStockForm({ patientId }: { patientId: string }) {
           setItemId("");
           setPackages("");
           setUnits("");
+          onAdded?.();
         },
         onError: (err) => notify.error(err),
       }
@@ -101,7 +103,7 @@ function AddFamilyStockForm({ patientId }: { patientId: string }) {
   );
 }
 
-function FamilyMedicinesList({ patientId, manager }: { patientId: string; manager: boolean }) {
+export function FamilyMedicinesList({ patientId, manager }: { patientId: string; manager: boolean }) {
   const { data = [], isLoading } = useFamilyMedicines(patientId);
   const move = useMoveToReserve();
   const setQty = useSetFamilyMedicine();
@@ -188,7 +190,7 @@ function FamilyMedicinesList({ patientId, manager }: { patientId: string; manage
   );
 }
 
-function FamilyArticlesList({ patientId }: { patientId: string }) {
+export function FamilyArticlesList({ patientId }: { patientId: string }) {
   const { data = [], isLoading } = useGetPatientStockArticles(patientId);
   const rows = (data as Array<{ _id: string; name: string; familyQuantity: number }>).filter((r) => r.familyQuantity > 0);
   if (isLoading) return <Skeleton className="h-32" />;
@@ -205,69 +207,92 @@ function FamilyArticlesList({ patientId }: { patientId: string }) {
   );
 }
 
-export default function FamilyStockPage() {
-  const { user } = useAuth();
-  const manager = isManager(user?.role);
-  const [params, setParams] = useSearchParams();
-  const { data, isLoading } = usePatients();
-  const [tab, setTab] = useState<InventoryKind>("medicine");
-
-  const patients = useMemo(
-    () =>
-      ((data?.patients ?? []) as PatientLite[])
-        .filter((p) => !p.dischargeDate)
-        .sort((a, b) => `${a.lastName} ${a.name}`.localeCompare(`${b.lastName} ${b.name}`, "sr")),
-    [data]
-  );
-  const patientId = params.get("patient") ?? "";
-  const patient = patients.find((p) => p._id === patientId);
-
+// Lekovi ovog korisnika u rezervi (npr. skinuti posle otpusta): vrati mu ih, na stanje doma ili otpiši
+export function PatientReserveList({ patientId, patientName }: { patientId: string; patientName: string }) {
+  const { data = [], isLoading } = useReserve();
+  const [action, setAction] = useState<ReserveAction>(null);
+  const rows = data.filter((r) => r.patient === patientId && r.amount > 0);
+  if (isLoading) return <Skeleton className="h-20" />;
+  if (rows.length === 0) return <EmptyState compact icon={<LuArchive />} title="Nema lekova u rezervi" description="Sa porodičnog stanja se prebacuju dugmetom „U rezervu”." />;
   return (
     <>
-      <PageHeader
-        title="Porodične zalihe"
-        description="Lekovi i potrošni materijal koje porodica donosi pacijentu. Troše se prvi i ne naplaćuju se."
-      />
+      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+        {rows.map((r) => (
+          <li key={r._id} className="flex flex-wrap items-center gap-3 py-3">
+            <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.name}</span>
+            <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.amount)} kom.</span>
+            <div className="flex gap-1">
+              <Button variant="ghost" size="xs" startIcon={<LuUndo2 className="h-3.5 w-3.5" />} onClick={() => setAction({ type: "return", item: r })}>
+                Vrati
+              </Button>
+              <ActionMenu
+                trigger={({ toggle }) => (
+                  <button type="button" onClick={toggle} aria-label={`Akcije za ${r.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
+                    <LuEllipsis className="h-4 w-4" />
+                  </button>
+                )}
+                items={[{ label: "Otpiši iz rezerve", icon: <LuTrash2 />, danger: true, onClick: () => setAction({ type: "delete", item: r }) }]}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ReserveDialogs action={action} onClose={() => setAction(null)} patientName={() => patientName} />
+    </>
+  );
+}
 
-      <Card className="mb-6">
-        <CardBody className="flex flex-wrap items-end gap-4">
-          <div className="w-full sm:w-80">
-            <Field label="Pacijent" htmlFor="family-patient">
-              <Select id="family-patient" value={patientId} onChange={(e) => setParams(e.target.value ? { patient: e.target.value } : {})} disabled={isLoading}>
-                <option value="">{isLoading ? "Učitavanje..." : "Izaberite pacijenta..."}</option>
-                {patients.map((p) => (
-                  <option key={p._id} value={p._id}>
-                    {p.lastName} {p.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          {patient && <p className="pb-2 text-sm text-gray-500 dark:text-gray-400">Prikaz i unos za: <span className="font-medium text-gray-900 dark:text-white">{patient.name} {patient.lastName}</span></p>}
+interface PanelProps {
+  patientId: string;
+  patientName: string;
+  /** Uprava: ispravka i uklanjanje sa stanja, rezerva */
+  manager: boolean;
+  /** Novi unos (otpuštenom korisniku se više ne dodaje) */
+  canAdd?: boolean;
+}
+
+export default function FamilyStockPanel({ patientId, patientName, manager, canAdd = true }: PanelProps) {
+  const [tab, setTab] = useState<InventoryKind>("medicine");
+  const reserve = useReserve(manager);
+  const inReserve = manager ? (reserve.data ?? []).filter((r) => r.patient === patientId && r.amount > 0).length : 0;
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">
+      <Card>
+        <CardHeader title="Novi unos" description="Šta je porodica donela?" />
+        <CardBody>
+          {canAdd ? (
+            <AddFamilyStockForm patientId={patientId} />
+          ) : (
+            <EmptyState compact title="Korisnik je otpušten" description="Novi unosi više nisu mogući. Preostale lekove prebacite u rezervu." />
+          )}
         </CardBody>
       </Card>
-
-      {!patient ? (
+      <div className="min-w-0 space-y-6">
         <Card>
-          <EmptyState icon={<LuPackageOpen />} title="Izaberite pacijenta" description="Porodične zalihe se uvek vode po pacijentu." />
+          <CardHeader title="Trenutno porodično stanje" description="Troši se pre stanja doma i ne naplaćuje se." />
+          <CardBody>
+            <Tabs className="mb-2" value={tab} onChange={setTab} items={[{ value: "medicine", label: "Lekovi" }, { value: "article", label: "Potrošni materijal" }]} />
+            {tab === "medicine" ? <FamilyMedicinesList patientId={patientId} manager={manager} /> : <FamilyArticlesList patientId={patientId} />}
+          </CardBody>
         </Card>
-      ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">
+        {manager && (
           <Card>
-            <CardHeader title="Novi unos" description="Šta je porodica donela?" />
+            <CardHeader
+              icon={<LuArchive />}
+              title={
+                <span className="flex items-center gap-2">
+                  U rezervi
+                  {inReserve > 0 && <Badge size="sm" color="primary">{inReserve}</Badge>}
+                </span>
+              }
+              description="Lekovi ovog korisnika skinuti sa stanja. Mogu mu se vratiti ili preći na stanje doma."
+            />
             <CardBody>
-              <AddFamilyStockForm patientId={patient._id} />
+              <PatientReserveList patientId={patientId} patientName={patientName} />
             </CardBody>
           </Card>
-          <Card>
-            <CardHeader title="Trenutno porodično stanje" />
-            <CardBody>
-              <Tabs className="mb-2" value={tab} onChange={setTab} items={[{ value: "medicine", label: "Lekovi" }, { value: "article", label: "Potrošni materijal" }]} />
-              {tab === "medicine" ? <FamilyMedicinesList patientId={patient._id} manager={manager} /> : <FamilyArticlesList patientId={patient._id} />}
-            </CardBody>
-          </Card>
-        </div>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 }

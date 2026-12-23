@@ -19,7 +19,8 @@ export const paths = {
   familyStock: "/family-stock",
   reserve: "/reserve",
 
-  analyses: "/analyses",
+  /** Cenovnik analiza je sekcija stranice "Šabloni i cene" */
+  analyses: "/templates/analyses",
   combinations: "/combinations",
 
   users: "/users",

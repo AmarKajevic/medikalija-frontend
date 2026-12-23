@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPackageOpen, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
+import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
 import Badge from "@shared/ui/badge/Badge";
 import Button from "@shared/ui/button/Button";
 import Avatar from "@shared/ui/avatar/Avatar";
@@ -33,8 +33,6 @@ interface Props {
   onOpenSpecification: () => void;
   /** Vanstandardni period specifikacije — posebno dugme, svoj prozor */
   onOpenNonStandard?: () => void;
-  /** Porodično stanje (nega); bez njega se stavka ne prikazuje */
-  onOpenFamilyStock?: () => void;
   /** Uprava i socijalni radnik: otpust; bez njega se stavka ne prikazuje */
   onDischarge?: () => void;
   /** Uprava i socijalni radnik: ponovni prijem otpuštenog korisnika */
@@ -45,11 +43,10 @@ interface Props {
   actions?: ReactNode;
 }
 
-export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenNonStandard, onOpenFamilyStock, onDischarge, onReadmit, onEdit, actions }: Props) {
+export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenNonStandard, onDischarge, onReadmit, onEdit, actions }: Props) {
   const discharged = !!patient.dischargeDate;
 
   const menu: ActionMenuItem[] = [
-    ...(onOpenFamilyStock ? [{ label: "Porodično stanje", icon: <LuPackageOpen />, onClick: onOpenFamilyStock }] : []),
     ...(onEdit ? [{ label: "Izmeni podatke", icon: <LuUserPen />, onClick: onEdit }] : []),
     ...(canManage ? [{ label: "Istorija specifikacija", icon: <LuHistory />, to: paths.patientSpecifications(patient._id) }] : []),
     ...(canViewSchedule ? [{ label: "Raspored perioda (20 godina)", icon: <LuClipboardList />, to: paths.patientSchedule(patient._id) }] : []),
