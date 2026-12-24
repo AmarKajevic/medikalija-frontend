@@ -35,12 +35,11 @@ import FamilyStockPanel from "@features/inventory/ui/FamilyStockPanel";
 import FamilyStockSummary from "@features/inventory/ui/FamilyStockSummary";
 import PatientQuickActions, { type QuickDialog } from "@features/patients/ui/profile/PatientQuickActions";
 import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
-import ReadmitDialog from "@features/patients/ui/profile/ReadmitDialog";
 import PhysioEntryForm from "@features/physio/ui/PhysioEntryForm";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
 import PatientFacts from "@features/supplies/ui/PatientFacts";
 
-type OpenDialog = "discharge" | "readmit" | "socialNote" | "edit" | null;
+type OpenDialog = "discharge" | "socialNote" | "edit" | null;
 type TabKey = "overview" | "care" | "stock" | "medical" | "social" | "physio";
 
 const TAB_LABELS: Record<TabKey, string> = { overview: "Pregled", care: "Nega", stock: "Porodične zalihe", medical: "Lekarski izveštaj", social: "Socijalno", physio: "Fizikalna terapija" };
@@ -165,7 +164,6 @@ export default function PatientPage() {
         onOpenSpecification={openSpecification}
         onOpenNonStandard={openNonStandard}
         onDischarge={canEdit ? () => setDialog("discharge") : undefined}
-        onReadmit={canEdit ? () => setDialog("readmit") : undefined}
         onEdit={canEdit ? () => setDialog("edit") : undefined}
       />
       {/* Sve što se upisuje ovom korisniku: dugmad otvaraju prozor za unos, bez odlaska na druge stranice */}
@@ -293,7 +291,6 @@ export default function PatientPage() {
       )}
 
       {canEdit && <DischargeDialog open={dialog === "discharge"} onClose={close} patient={patient} />}
-      {canEdit && patient.dischargeDate && <ReadmitDialog open={dialog === "readmit"} onClose={close} patient={patient} />}
       {canEdit && <AddPatientDialog open={dialog === "edit"} onClose={close} patient={patient} />}
       {canWriteSocial && <SocialNoteDialog open={dialog === "socialNote"} onClose={close} patientId={patient._id} />}
     </div>

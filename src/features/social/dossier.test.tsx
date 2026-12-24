@@ -257,7 +257,7 @@ describe("novi korisnik", () => {
     await waitFor(() => expect(screen.getByLabelText("JMBG:")).toHaveFocus(), { timeout: 4000 });
 
     // Obrazac 4 → prvo polje koje fali (otac)
-    await user.click(panel.getByRole("button", { name: /List o socijalno-anamnestičkim podacima/ }));
+    await user.click(panel.getByRole("button", { name: /^(?!Pregled obrasca).*List o socijalno-anamnestičkim podacima/ }));
     await waitFor(() => expect(screen.getByLabelText("2. Prezime i ime oca:")).toHaveFocus(), { timeout: 4000 });
     await user.click(within(panel.getByText("List o socijalno-anamnestičkim podacima").closest("li")!).getByRole("button", { name: "pokretljivost (II.1)" }));
     await waitFor(() => expect(screen.getByLabelText("1. Pokretljivost:")).toHaveFocus(), { timeout: 4000 });
@@ -708,8 +708,8 @@ describe("pokrivenost: svaki podatak iz obrazaca ima polje", () => {
   const filled = { ...structuredClone(EMPTY_PROFILE), applicant: { ...EMPTY_PROFILE.applicant, kind: "relative" }, obligor: { ...EMPTY_PROFILE.obligor, source: "other" } } as typeof EMPTY_PROFILE;
   const TAB = { social: "Socijalno-anamnestički podaci", detailed: "Prijem i ugovor" } as const;
   const visible = (suffix: string) => [...document.querySelectorAll<HTMLElement>("[id]")].some((el) => el.id.slice(el.id.indexOf("-") + 1) === suffix);
-  // Podaci iz kartona koje traže obrasci (stepen, datum plana i datum otpusta dolaze iz dokumenata i otpusta)
-  const FROM_DOCUMENTS = ["stepen", "ip_datum", "datum_otpusta"];
+  // Podaci koje obrasci traže iz dokumenata (stepen podrške, datum plana); datum otpusta je u kartonu
+  const FROM_DOCUMENTS = ["stepen", "ip_datum"];
   const required = [...new Set(SOCIAL_FORMS.flatMap((f) => [...f.requires, ...(f.requiresObligor ?? [])].map(([k]) => k).concat((f.choices ?? []).map((c) => c.flags[0]!))))];
 
   it("svaki traženi podatak ima mesto za unos", () => {
@@ -729,8 +729,8 @@ describe("pokrivenost: svaki podatak iz obrazaca ima polje", () => {
   it("novi korisnik: polje se vidi na kartici na koju vodi panel", async () => {
     localStorage.setItem("medikalija:new-resident-draft", JSON.stringify({ mode: "social", basics: { name: "", lastName: "", dateOfBirth: "", address: "" }, admissionDate: "2026-12-01", profile: filled, services: {} }));
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
-    // Osnov prestanka se upisuje tek pri otpustu (u kartonu)
-    expect(await check(user, ["prestanak_1"])).toEqual([]);
+    // Osnov i datum prestanka se upisuju tek pri otpustu (u kartonu)
+    expect(await check(user, ["prestanak_1", "datum_otpusta"])).toEqual([]);
   }, 60_000);
 
   it("izmena kartona (i kod otpuštenih): isti raspored, bez „Detaljnih podataka”; sva polja dostupna", async () => {
@@ -745,6 +745,57 @@ describe("pokrivenost: svaki podatak iz obrazaca ima polje", () => {
     expect(screen.getByLabelText("Osnov prestanka")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Ugovor — broj i datum" })).toBeInTheDocument();
   }, 60_000);
+});
+
+describe("poslovna sposobnost, srodnici i prestanak smeštaja", () => {
+  const profile = { ...structuredClone(EMPTY_PROFILE), _id: "sp", updatedAt: "2026-11-10T10:00:00.000Z" } as unknown as SocialProfile;
+
+  it("poslovna sposobnost: orijentisan i svestan; srodnik ima i e-poštu", async () => {
+    const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
+    const legal = screen.getByLabelText("5. Da li je korisnik lišen poslovne sposobnosti, čijom odlukom i broj rešenja:");
+    const names = within(legal).getAllByRole("option").map((o) => o.textContent);
+    expect(names).toEqual(expect.arrayContaining(["poslovno sposoban (orijentisan)", "svestan (orijentisan)"]));
+    // Svestan i orijentisan nema staratelja
+    await user.selectOptions(legal, "svestan (orijentisan)");
+    expect(screen.queryByText("Datum rešenja o starateljstvu:")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dodaj lice" }));
+    await user.type(screen.getByLabelText("Posetilac 1 — e-pošta"), "jovana@primer.rs");
+    expect(screen.getByLabelText("Posetilac 1 — e-pošta")).toHaveValue("jovana@primer.rs");
+  });
+
+  it("osnov 8 „Ostalo” traži opis; datum prestanka otpušta korisnika posle potvrde", async () => {
+    api.patch.mockImplementation(async (url: string) =>
+      url.includes("/discharge") ? { data: { message: "ok" } } : { data: { patient, profile: { ...profile, dischargeReason: 8 } } }
+    );
+    const onClose = vi.fn();
+    const { user } = renderWithProviders(<SocialProfileDialog open onClose={onClose} patient={patient} profile={profile} />);
+    await user.click(screen.getByRole("tab", { name: "Prijem i ugovor" }));
+    const reason = screen.getByLabelText("Osnov prestanka");
+    const reasons = within(reason).getAllByRole("option");
+    expect(reasons[reasons.length - 1]).toHaveTextContent("8. Ostalo");
+    expect(screen.queryByLabelText("Ostalo — opis osnova")).not.toBeInTheDocument();
+    await user.selectOptions(reason, "8. Ostalo");
+    await user.type(screen.getByLabelText("Ostalo — opis osnova"), "premeštaj u bolnicu");
+    await user.type(screen.getByLabelText("Datum prestanka smeštaja"), "20122026");
+    await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
+
+    // Pre otpusta se traži potvrda — ništa nije poslato
+    const confirm = await screen.findByRole("dialog", { name: "Otpustiti Milica Jovanović?" });
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Otpusti korisnika" }));
+
+    // Prvo se čuva osnov (odluka se puni njime), pa otpust na izabrani dan
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2));
+    expect(api.patch.mock.calls[0]![0]).toBe("/api/social/profile/p1");
+    expect(api.patch.mock.calls[0]![1].profile).toEqual(expect.objectContaining({ dischargeReason: 8, dischargeOther: "premeštaj u bolnicu" }));
+    expect(api.patch.mock.calls[1]).toEqual(["/api/patient/p1/discharge", { dischargeDate: "2026-12-20" }]);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("otpušten korisnik: datum prestanka se samo prikazuje", async () => {
+    renderWithProviders(<SocialProfileDialog open onClose={vi.fn()} patient={{ ...patient, dischargeDate: "2026-12-01T00:00:00.000Z" }} profile={profile} initialMode="detailed" />);
+    expect(screen.getByText(/01\.12\.2026\. — korisnik je otpušten/)).toBeInTheDocument();
+  });
 });
 
 describe("broj dosijea iz liste korisnika", () => {

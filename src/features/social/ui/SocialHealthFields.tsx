@@ -232,12 +232,19 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
         <Item label="PREZIME I IME SRODNIKA I DRUGIH LICA KOJA ĆE KORISNIKA POSEĆIVATI:">
           <div className="space-y-2">
             {profile.contacts.map((c, i) => (
-              <div key={i} className="grid items-start gap-2 sm:grid-cols-[1.3fr_0.8fr_1.4fr_1fr_1fr_auto]">
-                <Input value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} placeholder="Prezime i ime" aria-label={`Posetilac ${i + 1} — prezime i ime`} />
-                <Input value={c.relation} onChange={(e) => setContact(i, { relation: e.target.value })} placeholder="Srodstvo" aria-label={`Posetilac ${i + 1} — srodstvo`} />
-                <Input value={c.address} onChange={(e) => setContact(i, { address: e.target.value })} placeholder="Adresa" aria-label={`Posetilac ${i + 1} — adresa`} />
-                <Input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — telefon`} />
-                <Input value={c.phone2 ?? ""} onChange={(e) => setContact(i, { phone2: e.target.value })} placeholder="Drugi telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — drugi telefon`} />
+              // Jedno lice: ko je (ime, srodstvo, adresa), pa kako se dobija (telefoni, e-pošta)
+              <div key={i} className="flex items-start gap-2 rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                <span className="mt-2.5 w-5 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-400" aria-hidden>
+                  {i + 1}.
+                </span>
+                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-6">
+                  <Input className="sm:col-span-2" value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} placeholder="Prezime i ime" aria-label={`Posetilac ${i + 1} — prezime i ime`} />
+                  <Input value={c.relation} onChange={(e) => setContact(i, { relation: e.target.value })} placeholder="Srodstvo" aria-label={`Posetilac ${i + 1} — srodstvo`} />
+                  <Input className="sm:col-span-3" value={c.address} onChange={(e) => setContact(i, { address: e.target.value })} placeholder="Adresa" aria-label={`Posetilac ${i + 1} — adresa`} />
+                  <Input className="sm:col-span-2" value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — telefon`} />
+                  <Input className="sm:col-span-2" value={c.phone2 ?? ""} onChange={(e) => setContact(i, { phone2: e.target.value })} placeholder="Drugi telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — drugi telefon`} />
+                  <Input className="sm:col-span-2" type="email" value={c.email ?? ""} onChange={(e) => setContact(i, { email: e.target.value })} placeholder="E-pošta" inputMode="email" aria-label={`Posetilac ${i + 1} — e-pošta`} />
+                </div>
                 <Button
                   variant="outline"
                   size="sm"

@@ -48,6 +48,7 @@ export const FIELD_TARGETS: Record<string, Targets> = {
   soba_1: { detailed: ["roomType"] },
   kat_1: { detailed: ["cat-1"] },
   prestanak_1: { detailed: ["dischargeReason"] },
+  datum_otpusta: { detailed: ["dischargeDate"] },
   // Provera popunjenosti kartona ("Nedostaje" na kartonu)
   lbo: both("healthInsuranceNumber"),
   osnov_smestaja: { detailed: ["placementBasis"] },
