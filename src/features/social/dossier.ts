@@ -95,6 +95,8 @@ export interface SocialProfileInput {
   trustee: { name: string; address: string; idCardNumber: string; phone: string };
   contract: { roomType: "" | "single" | "double" | "any"; categories: number[]; priceEUR: number | null; bankAccount: string };
   dischargeReason: number;
+  /** Opis kad je osnov prestanka 8 ("ostalo") */
+  dischargeOther: string;
   birthPlace: string;
   sex: "" | "M" | "Ž";
   citizenship: string;
@@ -117,7 +119,7 @@ export interface SocialProfileInput {
   incomeAmount: string;
   /** Stari ključ ("family"...) ili tekst izbora ("svojom penzijom + porodica") */
   payer: string;
-  legalCapacity: "" | "full" | "partial" | "none" | "temporary";
+  legalCapacity: "" | "full" | "conscious" | "partial" | "none" | "temporary";
   guardian: { name: string; relation: string; address: string; phone: string; decisionNumber: string; decisionDate: string | null; authority: string };
   trustedPerson: { name: string; relation: string; phone: string };
   placementBasis: "" | "contract" | "csr";
@@ -183,6 +185,7 @@ export const EMPTY_PROFILE: SocialProfileInput = {
   trustee: { name: "", address: "", idCardNumber: "", phone: "" },
   contract: { roomType: "", categories: [], priceEUR: null, bankAccount: "" },
   dischargeReason: 0,
+  dischargeOther: "",
   birthPlace: "",
   sex: "",
   citizenship: "",
@@ -321,7 +324,7 @@ export const OBLIGOR_LABEL: Record<ObligorSource, string> = { "": "Isti kao podn
 export const ROOM_LABEL: Record<string, string> = { single: "jednokrevetna soba", double: "dvokrevetna soba", any: "nevezano za kategoriju sobe" };
 /** Ugovor čl. 3 — redom kao u ugovoru (1–10) */
 export const USER_CATEGORIES = ["Pokretan", "Polupokretan", "Nepokretan", "Dementan", "Dezorijentisan", "Hronično oboleo", "Orijentisan", "Zavisan", "Poluzavisan", "Nezavisan"];
-/** Odluka o prestanku smeštaja — osnovi redom kao u obrascu 14 (1–7) */
+/** Odluka o prestanku smeštaja — osnovi redom kao u obrascu 14 (1–7), 8 = ostalo (uz opis) */
 export const DISCHARGE_REASONS = [
   "Neizmirena obaveza plaćanja ili druge ugovorne obaveze",
   "Nepoštovanje pravila ponašanja u Domu",
@@ -330,7 +333,9 @@ export const DISCHARGE_REASONS = [
   "Nema sredstava za dalji boravak u Domu",
   "Izričita volja korisnika / zastupnika",
   "Smrt korisnika",
+  "Ostalo",
 ];
+export const DISCHARGE_OTHER = DISCHARGE_REASONS.length;
 export const MARITAL_LABEL: Record<string, string> = {
   single: "neoženjen / neudata",
   married: "u braku",
@@ -339,7 +344,8 @@ export const MARITAL_LABEL: Record<string, string> = {
   widowed: "udovac / udovica",
 };
 export const LEGAL_CAPACITY_LABEL: Record<string, string> = {
-  full: "poslovno sposoban",
+  full: "poslovno sposoban (orijentisan)",
+  conscious: "svestan (orijentisan)",
   partial: "delimično lišen poslovne sposobnosti",
   none: "potpuno lišen poslovne sposobnosti",
   temporary: "privremeno starateljstvo",
@@ -836,6 +842,18 @@ export function useMergeFields() {
 
 export const fetchMergeData = async (patientId: string, templateName?: string) =>
   (await api.get(`/api/social/merge-data/${patientId}`, { params: templateName ? { template: templateName } : undefined })).data as MergeData;
+
+/**
+ * Podaci za obrazac iz unosa koji još nije sačuvan (novi korisnik): server ih sastavlja po istim
+ * pravilima kao za sačuvanog korisnika, ali ništa ne čuva — pregled izgleda kao posle čuvanja.
+ */
+export const fetchDraftMergeData = async (basics: PatientBasics, admissionDate: string | null | undefined, profile: SocialProfileInput) =>
+  (
+    await api.post("/api/social/merge-preview", {
+      patient: { ...basics, admissionDate: admissionDate || null },
+      profile: changedFields(EMPTY_PROFILE, { ...profile, contacts: profile.contacts.filter((c) => c.name.trim()) }),
+    })
+  ).data as MergeData;
 
 export const fetchTemplateFile = async (id: string) => (await api.get(`/api/social/templates/${id}/file`, { responseType: "arraybuffer" })).data as ArrayBuffer;
 

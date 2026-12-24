@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
+import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogOut, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
 import Badge from "@shared/ui/badge/Badge";
 import Button from "@shared/ui/button/Button";
 import Avatar from "@shared/ui/avatar/Avatar";
@@ -35,15 +35,13 @@ interface Props {
   onOpenNonStandard?: () => void;
   /** Uprava i socijalni radnik: otpust; bez njega se stavka ne prikazuje */
   onDischarge?: () => void;
-  /** Uprava i socijalni radnik: ponovni prijem otpuštenog korisnika */
-  onReadmit?: () => void;
   /** Uprava i socijalni radnik: ispravka podataka pacijenta */
   onEdit?: () => void;
   /** Glavne akcije za ulogu (npr. "Nov izveštaj" za doktora) */
   actions?: ReactNode;
 }
 
-export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenNonStandard, onDischarge, onReadmit, onEdit, actions }: Props) {
+export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenNonStandard, onDischarge, onEdit, actions }: Props) {
   const discharged = !!patient.dischargeDate;
 
   const menu: ActionMenuItem[] = [
@@ -105,11 +103,6 @@ export default function PatientHeader({ patient, canManage, canViewSchedule = ca
             />
           )}
           {actions}
-          {discharged && onReadmit && (
-            <Button size="sm" onClick={onReadmit} startIcon={<LuLogIn className="h-4 w-4" />}>
-              Ponovni prijem
-            </Button>
-          )}
           {canManage && !discharged && onOpenNonStandard && (
             <Button size="sm" variant="orange" onClick={onOpenNonStandard} startIcon={<LuCalendarRange className="h-4 w-4" />} title="Specifikacija za ručno izabrane datume, van redovnih perioda">
               Vanstandardni period

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LuChevronRight, LuCircleCheck, LuCircleDashed, LuCircleAlert } from "react-icons/lu";
+import { LuChevronRight, LuCircleCheck, LuCircleDashed, LuCircleAlert, LuEye, LuLoaderCircle } from "react-icons/lu";
 import type { SocialForm } from "@features/social/forms/catalog";
 import type { FormStatus } from "@features/social/forms/status";
 
@@ -16,6 +16,10 @@ interface Props {
   rows: ChecklistRow[];
   /** Klik na obrazac ili na podatak koji fali (`key`): skok na tačno polje ili u dosije */
   onSelect?: (row: ChecklistRow, key?: string) => void;
+  /** Pregled obrasca popunjenog trenutnim podacima (i pre čuvanja); bez njega nema dugmeta */
+  onPreview?: (row: ChecklistRow) => void;
+  /** Obrazac čiji se pregled upravo pravi */
+  previewing?: string | null;
   /** Dodatni red iznad liste (npr. "izaberite ko podnosi zahtev") */
   notice?: ReactNode;
   footer?: ReactNode;
@@ -30,7 +34,7 @@ const shortTitle = (t: string) => t.replace(/\s+—\s+(korisnik|srodnik.*)$/i, "
 
 // Spisak obrazaca sa stanjem: zeleno = spreman, narandžasto = šta nedostaje. Naziv obrasca vodi na
 // prvo polje koje fali, a svaki podatak iz "Nedostaje" na svoje polje — bez traženja po stranicama.
-export default function FormChecklist({ title, icon, rows, onSelect, notice, footer }: Props) {
+export default function FormChecklist({ title, icon, rows, onSelect, onPreview, previewing = null, notice, footer }: Props) {
   const { ready, total } = counts(rows);
   const percent = total ? Math.round((ready / total) * 100) : 0;
   return (
@@ -56,6 +60,8 @@ export default function FormChecklist({ title, icon, rows, onSelect, notice, foo
           const done = !note && status.tone === "success";
           const muted = !!note || status.inactive;
           const clickable = !!onSelect && !done && !muted;
+          // Spreman obrazac (ili onaj koji se piše posle čuvanja): klik na naziv otvara pregled
+          const previewable = !!onPreview && !clickable && !status.inactive;
           const keys = status.missingKeys ?? [];
           const icon = done ? (
             <LuCircleCheck className="h-4 w-4 text-success-500" />
@@ -86,6 +92,14 @@ export default function FormChecklist({ title, icon, rows, onSelect, notice, foo
                     <span>{title}</span>
                     <LuChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-gray-300 group-hover:text-brand-500" aria-hidden />
                   </button>
+                ) : previewable ? (
+                  <button
+                    type="button"
+                    onClick={() => onPreview!(row)}
+                    className="text-left text-[13px] font-medium leading-snug text-gray-800 hover:text-brand-700 hover:underline focus:outline-hidden focus-visible:underline dark:text-white/85 dark:hover:text-brand-300"
+                  >
+                    {title}
+                  </button>
                 ) : (
                   <p className="text-[13px] font-medium leading-snug text-gray-800 dark:text-white/85">{title}</p>
                 )}
@@ -114,6 +128,18 @@ export default function FormChecklist({ title, icon, rows, onSelect, notice, foo
                   </p>
                 )}
               </div>
+              {onPreview && !status.inactive && (
+                <button
+                  type="button"
+                  onClick={() => onPreview(row)}
+                  disabled={!!previewing}
+                  aria-label={`Pregled obrasca: ${form.number}. ${shortTitle(form.title)}`}
+                  title="Pregled obrasca sa unetim podacima"
+                  className="-mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-brand-50 hover:text-brand-600 disabled:opacity-50 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+                >
+                  {previewing === form.id ? <LuLoaderCircle className="h-4 w-4 animate-spin" /> : <LuEye className="h-4 w-4" />}
+                </button>
+              )}
             </li>
           );
         })}

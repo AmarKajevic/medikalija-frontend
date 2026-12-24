@@ -20,6 +20,17 @@ describe("preslovljavanje", () => {
     expect(toCyrillic("pišite na dom@primer.rs ili www.primer.rs")).toBe("пишите на dom@primer.rs или www.primer.rs");
   });
 
+  it("rimski brojevi ostaju rimski i na ćirilici; veznik I se preslovljava", () => {
+    expect(toCyrillic("I. Opšti podaci:")).toBe("I. Општи подаци:");
+    expect(toCyrillic("III. Porodično stanje")).toBe("III. Породично стање");
+    expect(toCyrillic("IV stepen (II)")).toBe("IV степен (II)");
+    expect(toCyrillic("V. Mišljenje i odluka komisije")).toBe("V. Мишљење и одлука комисије");
+    expect(toCyrillic("XII. tačka")).toBe("XII. тачка");
+    expect(toCyrillic("I tako dalje")).toBe("И тако даље");
+    expect(toCyrillic("IVAN")).toBe("ИВАН");
+    expect(toLatin(toCyrillic("II. Zdravstveno stanje:"))).toBe("II. Zdravstveno stanje:");
+  });
+
   it("ćirilica → latinica, i nazad bez gubitka", () => {
     expect(toLatin("Љубица Његош, џемпер")).toBe("Ljubica Njegoš, džemper");
     expect(toLatin("ЉУБИЦА")).toBe("LJUBICA");

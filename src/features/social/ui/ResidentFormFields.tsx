@@ -10,6 +10,7 @@ import { roleLabel } from "@shared/lib/format";
 import {
   APPLICANT_LABEL,
   Applicant,
+  DISCHARGE_OTHER,
   DISCHARGE_REASONS,
   Obligor,
   OBLIGOR_LABEL,
@@ -59,6 +60,11 @@ interface Props {
   /** "admission" (novi korisnik): bez podataka koji su već u socijalno-anamnestičkom listu,
    *  a broj dosijea i ugovora na kraju (upisuju se naknadno) */
   variant?: "full" | "admission";
+  /**
+   * Prestanak smeštaja u kartonu: datum otpusta. Kad se sačuva, korisnik se otpušta (isto kao
+   * "Otpusti pacijenta"); otpuštenom se samo prikazuje datum.
+   */
+  discharge?: { value: string; onChange: (v: string) => void; min: string; dischargedAt?: string | null };
 }
 
 const EMPTY_CONTACT: SocialContact = { name: "", relation: "", phone: "", phone2: "", email: "", address: "", emergency: false, note: "" };
@@ -88,7 +94,7 @@ const options = (labels: Record<string, string>, empty = "Nije uneto") => (
 // Polja korisnika. "Socijalno-anamnestički podaci" (DS-2) su osnova; "Prijem i ugovor" dodaje sve ostalo
 // što treba dokumentima (podnosilac, obveznik, ugovor...). Sve osim imena, prezimena i datuma prijema je
 // neobavezno i može se dopuniti kasnije.
-export default function ResidentFormFields({ mode, basics, onBasics, profile, onProfile, staff, admission, errors = {}, only, variant = "full" }: Props) {
+export default function ResidentFormFields({ mode, basics, onBasics, profile, onProfile, staff, admission, errors = {}, only, variant = "full", discharge }: Props) {
   const id = useId();
   const ds2 = variant === "admission";
   const show = (g: FieldGroup) => !only || only.includes(g);
@@ -547,7 +553,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             </div>
           </Group>
 
-          <Group visible={show("end") && !(ds2 && admission)} title="Prestanak smeštaja" hint="Za odluku o prestanku smeštaja (obrazac 14); datum je datum otpusta.">
+          <Group visible={show("end") && !(ds2 && admission)} title="Prestanak smeštaja" hint="Za odluku o prestanku smeštaja (obrazac 14).">
             <Field label="Osnov prestanka" htmlFor={f("dischargeReason")}>
               <Select id={f("dischargeReason")} value={String(profile.dischargeReason || "")} onChange={(e) => onProfile({ dischargeReason: Number(e.target.value) || 0 })}>
                 <option value="">Nije izabran</option>
@@ -558,6 +564,28 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 ))}
               </Select>
             </Field>
+            {profile.dischargeReason === DISCHARGE_OTHER && (
+              <Field label="Ostalo — opis osnova" htmlFor={f("dischargeOther")} hint="Upisuje se u odluku pod tačkom 8.">
+                <Input id={f("dischargeOther")} maxLength={300} value={profile.dischargeOther} onChange={(e) => onProfile({ dischargeOther: e.target.value })} placeholder="npr. premeštaj u drugu ustanovu" />
+              </Field>
+            )}
+            {discharge &&
+              (discharge.dischargedAt ? (
+                <Field label="Datum prestanka smeštaja" htmlFor={f("dischargeDate")}>
+                  <p id={f("dischargeDate")} className="flex h-11 items-center text-sm font-medium text-gray-800 dark:text-gray-200">
+                    {formatDay(discharge.dischargedAt)} — korisnik je otpušten
+                  </p>
+                </Field>
+              ) : (
+                <Field
+                  label="Datum prestanka smeštaja"
+                  htmlFor={f("dischargeDate")}
+                  error={discharge.value && discharge.value < discharge.min ? "Datum je pre datuma prijema." : undefined}
+                  hint={discharge.value ? "Kad sačuvate, korisnik se otpušta na ovaj dan (aktivna specifikacija se zatvara)." : "Upišite tek kada korisnik napušta dom — tada se otpušta."}
+                >
+                  <DateInput id={f("dischargeDate")} min={discharge.min} value={discharge.value} onChange={discharge.onChange} />
+                </Field>
+              ))}
           </Group>
 
           <Group visible={show("contacts") && !ds2} title="Porodica i kontakti" hint="Prvi hitni kontakt postaje „kontakt osoba“ korisnika i vidi se svuda u aplikaciji.">

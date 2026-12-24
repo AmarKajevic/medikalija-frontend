@@ -215,7 +215,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     source: "data",
     when: "discharged",
     requires: [["datum_otpusta", "datum prestanka smeštaja"]],
-    choices: [{ flags: flags("prestanak_", 7), label: "osnov prestanka smeštaja" }],
+    choices: [{ flags: flags("prestanak_", 8), label: "osnov prestanka smeštaja" }],
     byHand: "potpis",
   },
   {

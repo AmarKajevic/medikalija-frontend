@@ -25,8 +25,17 @@ const FOREIGN = /[qwxyQWXY]|@|:\/\/|^www\./;
 const HAS_LATIN = /[a-zA-ZčćđšžČĆĐŠŽ]/;
 const HAS_CYRILLIC = /[Ѐ-ӿ]/;
 
+// Rimski brojevi (I–XXXIX: "II.", "IV)", "III stepen") nisu slova, pa ostaju isti u oba pisma.
+// Samo "I" bez tačke je veznik ("I tako...") i preslovljava se u "И".
+const ROMAN = /^(X{0,3})(IX|IV|V?I{0,3})$/;
+function isRoman(word: string): boolean {
+  const m = /^[([„"«]*([IVX]+)([.):,;\]“"»]*)$/.exec(word);
+  if (!m || !ROMAN.test(m[1]!)) return false;
+  return m[1] !== "I" || /^[.):]/.test(m[2]!);
+}
+
 function wordToCyrillic(word: string): string {
-  if (!HAS_LATIN.test(word) || FOREIGN.test(word)) return word;
+  if (!HAS_LATIN.test(word) || FOREIGN.test(word) || isRoman(word)) return word;
   let out = "";
   for (let i = 0; i < word.length; i++) {
     const two = word.slice(i, i + 2);
