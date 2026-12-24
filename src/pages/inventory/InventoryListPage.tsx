@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { LuChevronDown, LuEllipsis, LuListChecks, LuPackagePlus, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuChefHat, LuChevronDown, LuEllipsis, LuListChecks, LuPackagePlus, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -17,6 +17,7 @@ import { formatQty, formatRSD } from "@shared/lib/format";
 import { INVENTORY, InventoryItem, InventoryKind, MEDICINE_FORMS, stockStatus, useDeleteItem, useInventoryList, MEDICINE_FORM_LABEL, type MedicineForm } from "@features/inventory/model";
 import SortMedicinesDialog from "@features/inventory/ui/SortMedicinesDialog";
 import { ItemDialog, RestockDialog } from "@features/inventory/ui/InventoryDialogs";
+import KitchenIssueDialog from "@features/inventory/ui/KitchenIssueDialog";
 
 type Filter = "all" | "low" | "out";
 
@@ -37,7 +38,7 @@ export default function InventoryListPage({ kind }: { kind: InventoryKind }) {
 
   const [filter, setFilter] = useState<Filter>("all");
   const [formFilter, setFormFilter] = useState<"all" | MedicineForm>("all");
-  const [dialog, setDialog] = useState<{ type: "create" | "edit" | "restock" | "delete" | "sort"; item?: InventoryItem; form?: MedicineForm } | null>(null);
+  const [dialog, setDialog] = useState<{ type: "create" | "edit" | "restock" | "delete" | "sort" | "kitchen"; item?: InventoryItem; form?: MedicineForm } | null>(null);
 
   const counts = {
     all: data.length,
@@ -120,6 +121,7 @@ export default function InventoryListPage({ kind }: { kind: InventoryKind }) {
                   )}
                   items={[
                     { label: "Izmeni", icon: <LuPencil />, onClick: () => setDialog({ type: "edit", item: i }) },
+                    { label: "Izdaj kuhinji", icon: <LuChefHat />, onClick: () => setDialog({ type: "kitchen", item: i }) },
                     { label: "Obriši", icon: <LuTrash2 />, danger: true, separated: true, onClick: () => setDialog({ type: "delete", item: i }) },
                   ]}
                 />
@@ -234,6 +236,7 @@ export default function InventoryListPage({ kind }: { kind: InventoryKind }) {
             onClose={close}
           />
           {kind === "medicine" && <SortMedicinesDialog open={dialog?.type === "sort"} onClose={close} medicines={data} />}
+          <KitchenIssueDialog open={dialog?.type === "kitchen"} onClose={close} preset={dialog?.type === "kitchen" && dialog.item ? { kind, itemId: dialog.item._id } : null} />
           <RestockDialog cfg={cfg} open={dialog?.type === "restock"} item={dialog?.type === "restock" ? dialog.item ?? null : null} onClose={close} />
           <ConfirmDialog
             open={dialog?.type === "delete"}
