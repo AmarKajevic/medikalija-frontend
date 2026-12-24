@@ -35,6 +35,7 @@ import FamilyStockPanel from "@features/inventory/ui/FamilyStockPanel";
 import FamilyStockSummary from "@features/inventory/ui/FamilyStockSummary";
 import PatientQuickActions, { type QuickDialog } from "@features/patients/ui/profile/PatientQuickActions";
 import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
+import { useReactivate } from "@features/patients/hooks/useReadmitPatient";
 import PhysioEntryForm from "@features/physio/ui/PhysioEntryForm";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
 import PatientFacts from "@features/supplies/ui/PatientFacts";
@@ -129,6 +130,7 @@ export default function PatientPage() {
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [quick, setQuick] = useState<QuickDialog>(null);
   const dock = useSpecificationDock();
+  const { reactivate, pendingId } = useReactivate();
   // Uprava sa profila skoro uvek otvara specifikaciju: kod prozora se preuzima odmah
   useEffect(() => {
     if (manager) loadSpecificationDialog().catch(() => {});
@@ -164,6 +166,8 @@ export default function PatientPage() {
         onOpenSpecification={openSpecification}
         onOpenNonStandard={openNonStandard}
         onDischarge={canEdit ? () => setDialog("discharge") : undefined}
+        onReadmit={canEdit ? () => reactivate(patient) : undefined}
+        readmitting={pendingId === patient._id}
         onEdit={canEdit ? () => setDialog("edit") : undefined}
       />
       {/* Sve što se upisuje ovom korisniku: dugmad otvaraju prozor za unos, bez odlaska na druge stranice */}

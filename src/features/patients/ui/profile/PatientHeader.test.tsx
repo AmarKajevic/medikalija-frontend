@@ -64,3 +64,16 @@ describe("PatientHeader: boja po statusu", () => {
     expect(grey.className).toContain("bg-gray-200");
   });
 });
+
+describe("PatientHeader: reaktivacija", () => {
+  it("otpušten korisnik ima dugme Reaktivacija; na smeštaju ga nema", async () => {
+    const onReadmit = vi.fn();
+    const active = renderWithProviders(<PatientHeader patient={patient} canManage={false} onOpenSpecification={noop} onReadmit={onReadmit} />);
+    expect(screen.queryByRole("button", { name: "Reaktivacija" })).toBeNull();
+    active.unmount();
+
+    const { user } = renderWithProviders(<PatientHeader patient={{ ...patient, dischargeDate: "2026-12-01T00:00:00Z" } as Patient} canManage={false} onOpenSpecification={noop} onReadmit={onReadmit} />);
+    await user.click(screen.getByRole("button", { name: "Reaktivacija" }));
+    expect(onReadmit).toHaveBeenCalled();
+  });
+});
