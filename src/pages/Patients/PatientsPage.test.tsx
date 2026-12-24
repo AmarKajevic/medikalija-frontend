@@ -23,6 +23,8 @@ vi.mock("@features/patients/hooks/useDeletePatient", () => ({ useDeletePatient: 
 vi.mock("@features/social/ui/NewResidentDialog", () => ({ default: ({ open }: { open: boolean }) => (open ? <p>dijalog novi korisnik</p> : null) }));
 vi.mock("@features/social/ui/DossierNumberDialog", () => ({ default: ({ patient }: { patient: { name: string } | null }) => (patient ? <p>broj dosijea za {patient.name}</p> : null) }));
 vi.mock("@features/patients/ui/profile/DischargeDialog", () => ({ default: ({ patient }: { patient: { name: string } }) => <p>otpust {patient.name}</p> }));
+const reactivate = vi.hoisted(() => vi.fn());
+vi.mock("@features/patients/hooks/useReadmitPatient", () => ({ useReactivate: () => ({ reactivate }) }));
 vi.mock("@features/patients/ui/PurgePatientDialog", () => ({ default: ({ patient }: { patient: { name: string } | null }) => (patient ? <p>trajno brisanje {patient.name}</p> : null) }));
 
 import PatientsPage from "./PatientsPage";
@@ -110,5 +112,20 @@ describe("PatientsPage", () => {
     await user.click(screen.getByRole("button", { name: "Akcije za Milica Jovanović" }));
     await user.click(screen.getByRole("menuitem", { name: "Otpusti pacijenta" }));
     expect(screen.getByText("otpust Milica")).toBeInTheDocument();
+  });
+
+  it("meni sa tri tačke: reaktivacija samo za otpuštene", async () => {
+    auth.user = { _id: "u", name: "Ana", lastName: "A", email: "", role: "social-worker" };
+    const { user } = renderWithProviders(<PatientsPage />);
+    await user.click(screen.getByRole("button", { name: "Akcije za Milica Jovanović" }));
+    expect(screen.queryByRole("menuitem", { name: "Reaktivacija" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("tab", { name: /Otpušteni/ }));
+    await user.click(screen.getByRole("button", { name: "Akcije za Stevan Đurić" }));
+    expect(screen.queryByRole("menuitem", { name: "Otpusti pacijenta" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Reaktivacija" }));
+    // Bez prozora: reaktivacija kreće odmah
+    expect(reactivate).toHaveBeenCalledWith(expect.objectContaining({ _id: "3", name: "Stevan" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

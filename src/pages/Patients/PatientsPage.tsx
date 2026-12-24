@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { LuCopy, LuEllipsis, LuExternalLink, LuHash, LuLogOut, LuPlus, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuCopy, LuEllipsis, LuExternalLink, LuHash, LuLogIn, LuLogOut, LuPlus, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { hasRole, paths, PATIENT_EDIT_ROLES, PATIENT_PURGE_ROLES, SOCIAL_WRITE_ROLES } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -21,6 +21,7 @@ import RemoveDuplicatesDialog from "@features/patients/ui/RemoveDuplicatesDialog
 import NewResidentDialog from "@features/social/ui/NewResidentDialog";
 import DossierNumberDialog from "@features/social/ui/DossierNumberDialog";
 import DischargeDialog from "@features/patients/ui/profile/DischargeDialog";
+import { useReactivate } from "@features/patients/hooks/useReadmitPatient";
 import { pages } from "@app/routeLoaders";
 
 type PatientRow = {
@@ -69,6 +70,7 @@ export default function PatientsPage() {
   const [toDelete, setToDelete] = useState<PatientRow | null>(null);
   const [toPurge, setToPurge] = useState<PatientRow | null>(null);
   const [toDischarge, setToDischarge] = useState<PatientRow | null>(null);
+  const { reactivate } = useReactivate();
   const [toNumber, setToNumber] = useState<PatientRow | null>(null);
 
   const addOpen = params.get("new") === "1";
@@ -199,6 +201,8 @@ export default function PatientsPage() {
               ...(canAdd ? [{ label: p.dossierNumber ? "Izmeni broj dosijea" : "Upiši broj dosijea", icon: <LuHash />, onClick: () => setToNumber(p) }] : []),
               // Otpust (datum otpusta) — isto kao na profilu korisnika
               ...(canDelete && !p.dischargeDate ? [{ label: "Otpusti pacijenta", icon: <LuLogOut />, onClick: () => setToDischarge(p) }] : []),
+              // Reaktivacija otpuštenog — isto kao na profilu korisnika
+              ...(canDelete && p.dischargeDate ? [{ label: "Reaktivacija", icon: <LuLogIn />, onClick: () => reactivate(p) }] : []),
               // Admin i socijalni radnik brišu trajno sa svim podacima (uz potvrdu); glavna sestra samo greškom unete, bez dokumentacije
               ...(canPurge
                 ? [{ label: "Trajno obriši korisnika", icon: <LuTrash2 />, danger: true, separated: true, onClick: () => setToPurge(p) }]
