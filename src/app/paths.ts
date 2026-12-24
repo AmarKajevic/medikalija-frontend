@@ -18,6 +18,8 @@ export const paths = {
   article: (id: string) => `/articles/${id}`,
   familyStock: "/family-stock",
   reserve: "/reserve",
+  /** Izdavanje lekova i potrošnog materijala kuhinji */
+  kitchen: "/kitchen",
 
   /** Cenovnik analiza je sekcija stranice "Šabloni i cene" */
   analyses: "/templates/analyses",

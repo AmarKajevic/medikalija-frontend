@@ -22,6 +22,7 @@ const SpecificationPage = lazy(pages.SpecificationPage);
 const InventoryListPage = lazy(pages.InventoryListPage);
 const InventoryItemPage = lazy(pages.InventoryItemPage);
 const ReservePage = lazy(pages.ReservePage);
+const KitchenPage = lazy(pages.KitchenPage);
 const CombinationsPage = lazy(pages.CombinationsPage);
 const UsersPage = lazy(pages.UsersPage);
 const ActivityPage = lazy(pages.ActivityPage);
@@ -132,6 +133,7 @@ export default function App() {
             <Route path="/articles/:id" element={care(<InventoryItemPage kind="article" />)} />
             <Route path="/family-stock" element={<FamilyStockRedirect />} />
             <Route path="/reserve" element={managers(<ReservePage />)} />
+            <Route path="/kitchen" element={managers(<KitchenPage />)} />
 
             <Route path="/combinations" element={managers(<CombinationsPage />)} />
 

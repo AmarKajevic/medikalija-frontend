@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { LuActivity, LuArchive, LuBell, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuHandHeart, LuHouse, LuLayers, LuNotebookPen, LuPackage, LuPill, LuSettings, LuShirt, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
+import { LuActivity, LuArchive, LuChefHat, LuBell, LuCalendarDays, LuClipboardCheck, LuClipboardList, LuHandHeart, LuHouse, LuLayers, LuNotebookPen, LuPackage, LuPill, LuSettings, LuShirt, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
 import { CARE_ROLES, MANAGER_ROLES, paths, REPORT_READ_ROLES, Role, SOCIAL_READ_ROLES, STAFF_ROLES, PHYSIO_ROLES, SUPPLY_ROLES } from "@app/paths";
 
 export interface NavItem {
@@ -57,6 +57,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Lekovi", to: paths.medicines, icon: <LuPill />, roles: MANAGER_ROLES, matchPrefix: true, tone: RED_BLUE },
       { label: "Potrošni materijali", to: paths.articles, icon: <LuPackage />, roles: CARE_ROLES, matchPrefix: true, tone: "text-orange-500 dark:text-orange-300" },
       { label: "Rezerva lekova", to: paths.reserve, icon: <LuArchive />, roles: MANAGER_ROLES, tone: "text-amber-600 dark:text-amber-400" },
+      { label: "Kuhinja", to: paths.kitchen, icon: <LuChefHat />, roles: MANAGER_ROLES, tone: "text-lime-600 dark:text-lime-400" },
     ],
   },
   {
