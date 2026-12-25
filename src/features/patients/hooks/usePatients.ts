@@ -8,6 +8,17 @@ export const addedAt = (p: { _id: string; createdAt?: string }) =>
 /** Poslednji dodati korisnici prvi */
 export const newestFirst = <T extends { _id: string; createdAt?: string }>(list: T[]) => [...list].sort((a, b) => addedAt(b) - addedAt(a));
 
+const dossierCollator = new Intl.Collator("sr", { numeric: true, sensitivity: "base" });
+/**
+ * Po broju dosijea od manjeg ka većem (brojevi se porede kao brojevi: 2 < 10, "SR-2026/9" < "SR-2026/10");
+ * korisnici bez broja idu na kraj, poslednji dodati prvi.
+ */
+export const byDossierNumber = <T extends { _id: string; createdAt?: string; dossierNumber?: string }>(list: T[]) => {
+  const num = (p: T) => p.dossierNumber?.trim() ?? "";
+  const withNo = list.filter(num).sort((a, b) => dossierCollator.compare(num(a), num(b)));
+  return [...withNo, ...newestFirst(list.filter((p) => !num(p)))];
+};
+
 export const usePatients = () => {
   const qc = useQueryClient();
   return useQuery({

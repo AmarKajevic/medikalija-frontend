@@ -17,7 +17,6 @@ vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user
 import DiagnosisPicker from "./ui/DiagnosisPicker";
 import ReportPage from "@pages/reports/ReportPage";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
-import SocialNotesList from "@features/social/ui/SocialNotesList";
 
 const patient = { _id: "p1", name: "Milica", lastName: "Jovanović", dateOfBirth: "1938-04-12T00:00:00.000Z" };
 
@@ -192,20 +191,5 @@ describe("socijalni karton", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(api.post.mock.calls[0]![1]).toMatchObject({ patientId: "p1", category: "institution", text: "Predat zahtev za tuđu negu.", contact: "CSR Novi Sad", followUp: { date: null } });
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it("podsetnik koji kasni; zatvara ga samo autor", async () => {
-    auth.user = { _id: "sw1", name: "Jelena", lastName: "Socijalna", role: "social-worker" };
-    api.post.mockResolvedValue({ data: { note: note() } });
-    const { user, unmount } = renderWithProviders(<SocialNotesList notes={[note()]} />);
-    expect(screen.getByText(/kasni 2 dana/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Urađeno/ }));
-    expect(api.post).toHaveBeenCalledWith("/api/social-notes/s1/follow-up", { done: true });
-    unmount();
-
-    auth.user = { _id: "d1", name: "Petar", lastName: "Lekić", role: "doctor" };
-    renderWithProviders(<SocialNotesList notes={[note()]} />);
-    expect(screen.queryByRole("button", { name: /Urađeno/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Akcije za belešku" })).not.toBeInTheDocument();
   });
 });

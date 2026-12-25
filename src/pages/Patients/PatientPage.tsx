@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { LuClipboardCheck, LuPlus } from "react-icons/lu";
+import { LuClipboardCheck } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { CARE_ENTRY_ROLES, CARE_ROLES, CLINICAL_ROLES, hasRole, isManager, paths, PATIENT_EDIT_ROLES, PERIOD_SCHEDULE_ROLES, PHYSIO_ROLES, SCHEDULER_ROLES, SOCIAL_READ_ROLES, SOCIAL_WRITE_ROLES } from "@app/paths";
 import usePatient, { type Patient } from "@entities/patient/hooks/usePatient";
@@ -20,9 +20,6 @@ import PatientAppointments from "@features/calendar/ui/PatientAppointments";
 import { usePendingSummary } from "@features/nurse-entries/model";
 import PatientReports from "@features/medical-reports/ui/PatientReports";
 import PhysioReportsList from "@features/physio-reports/ui/PhysioReportsList";
-import { useSocialNotes } from "@features/social/model";
-import SocialNotesList from "@features/social/ui/SocialNotesList";
-import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 import SocialProfileCard from "@features/social/ui/SocialProfileCard";
 import SocialFormsPanel from "@features/social/ui/SocialFormsPanel";
 import SocialSectionTabs from "@features/social/ui/SocialSectionTabs";
@@ -40,7 +37,7 @@ import PhysioEntryForm from "@features/physio/ui/PhysioEntryForm";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
 import PatientFacts from "@features/supplies/ui/PatientFacts";
 
-type OpenDialog = "discharge" | "socialNote" | "edit" | null;
+type OpenDialog = "discharge" | "edit" | null;
 type TabKey = "overview" | "care" | "stock" | "medical" | "social" | "physio";
 
 const TAB_LABELS: Record<TabKey, string> = { overview: "Pregled", care: "Nega", stock: "Porodične zalihe", medical: "Lekarski izveštaj", social: "Socijalno", physio: "Fizikalna terapija" };
@@ -53,26 +50,6 @@ function tabsFor(role?: string): TabKey[] {
   if (role === "social-worker") return ["social"];
   if (role === "caregiver") return ["care"];
   return ["care", "medical", "stock"]; // sestra
-}
-
-function SocialCard({ patientId, canWrite, onNew }: { patientId: string; canWrite: boolean; onNew: () => void }) {
-  const { data = [], isLoading } = useSocialNotes({ patientId });
-  return (
-    <Card>
-      <CardHeader
-        title="Socijalni karton"
-        description="Razgovori, porodica, CSR i ustanove, dokumenta"
-        actions={
-          canWrite && (
-            <Button size="xs" startIcon={<LuPlus className="h-3.5 w-3.5" />} onClick={onNew}>
-              Nova beleška
-            </Button>
-          )
-        }
-      />
-      <SocialNotesList notes={data} loading={isLoading} emptyText="Još nema beleški u socijalnom kartonu." />
-    </Card>
-  );
 }
 
 // Sestra i negovateljica unose negu; uprava i doktor vide šta je urađeno.
@@ -143,7 +120,7 @@ export default function PatientPage() {
 
   const tabs = tabsFor(role);
   const tab = tabs.includes(params.get("tab") as TabKey) ? (params.get("tab") as TabKey) : tabs[0]!;
-  const socialSection = (["documents", "profile", "notes"] as const).find((s) => s === params.get("social")) ?? "profile";
+  const socialSection = (["documents", "profile"] as const).find((s) => s === params.get("social")) ?? "profile";
   // Dosije: obrasci za prijem korisnika ili procena (stručni rad i prestanak smeštaja)
   const dossierPart = params.get("dosije") === "procena" ? "assessment" : "admission";
   const patientName = `${patient.name} ${patient.lastName}`;
@@ -290,13 +267,11 @@ export default function PatientPage() {
               </aside>
             </div>
           )}
-          {socialSection === "notes" && <SocialCard patientId={patient._id} canWrite={canWriteSocial} onNew={() => setDialog("socialNote")} />}
         </div>
       )}
 
       {canEdit && <DischargeDialog open={dialog === "discharge"} onClose={close} patient={patient} />}
       {canEdit && <AddPatientDialog open={dialog === "edit"} onClose={close} patient={patient} />}
-      {canWriteSocial && <SocialNoteDialog open={dialog === "socialNote"} onClose={close} patientId={patient._id} />}
     </div>
   );
 }

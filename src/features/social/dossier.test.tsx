@@ -273,12 +273,12 @@ describe("novi korisnik", () => {
     await user.type(screen.getByLabelText("Posetilac 1 — telefon"), "064 111");
     await user.click(screen.getByRole("tab", { name: "Prijem i ugovor" }));
     await user.selectOptions(screen.getByLabelText("Zahtev podnosi"), "relative");
-    await user.click(screen.getByRole("button", { name: "Jovan Ilić (sin) — upiši kao: podnosilac zahteva" }));
+    await user.click(screen.getByRole("button", { name: "Jovan Ilić (Sin) — upiši kao: podnosilac zahteva" }));
     const group = within(screen.getByRole("group", { name: "Prijem i podnosilac zahteva" }));
     expect(group.getByLabelText("Ime i prezime")).toHaveValue("Jovan Ilić");
-    expect(group.getByLabelText("Srodstvo")).toHaveValue("sin");
+    expect(group.getByLabelText("Srodstvo")).toHaveValue("Sin");
     expect(group.getByLabelText("Telefon")).toHaveValue("064 111");
-    expect(screen.getByRole("button", { name: "Jovan Ilić (sin) — upiši kao: podnosilac zahteva" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Jovan Ilić (Sin) — upiši kao: podnosilac zahteva" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("„Prijem i ugovor” nema ono što je već u DS-2; broj dosijea i ugovora su na kraju; nedovršen unos se pamti", async () => {
@@ -348,7 +348,8 @@ describe("novi korisnik", () => {
       legalCapacity: "temporary",
       healthInsuranceNumber: "12345678901",
       idCardNumber: "009876543",
-      socialHealth: expect.objectContaining({ mobility: "polupokretna", reasons: "potrebna nega" }),
+      // Kucano malim slovom, čuva se sa velikim početnim slovom
+      socialHealth: expect.objectContaining({ mobility: "Polupokretna", reasons: "Potrebna nega" }),
     });
   }, 20_000);
 });
@@ -787,7 +788,7 @@ describe("poslovna sposobnost, srodnici i prestanak smeštaja", () => {
     // Prvo se čuva osnov (odluka se puni njime), pa otpust na izabrani dan
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2));
     expect(api.patch.mock.calls[0]![0]).toBe("/api/social/profile/p1");
-    expect(api.patch.mock.calls[0]![1].profile).toEqual(expect.objectContaining({ dischargeReason: 8, dischargeOther: "premeštaj u bolnicu" }));
+    expect(api.patch.mock.calls[0]![1].profile).toEqual(expect.objectContaining({ dischargeReason: 8, dischargeOther: "Premeštaj u bolnicu" }));
     expect(api.patch.mock.calls[1]).toEqual(["/api/patient/p1/discharge", { dischargeDate: "2026-12-20" }]);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });

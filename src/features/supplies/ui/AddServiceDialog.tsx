@@ -5,7 +5,7 @@ import Field from "@shared/ui/form/Field";
 import { Textarea } from "@shared/ui/form/controls";
 import { notify } from "@shared/lib/notify";
 import { todayIso } from "@shared/lib/dateText";
-import { SUPPLY_KIND, useCreateSupplyEntry, type SupplyKind } from "../model";
+import { SUPPLY_KIND, useCreateSupplyEntry, usePatientFacts, useSupplyOptions, type SupplyKind } from "../model";
 import ServiceFields from "./ServiceFields";
 import { emptyService, serviceChosen, serviceError, serviceToEntry, type ServiceDraft } from "../serviceDraft";
 
@@ -21,10 +21,22 @@ export default function AddServiceDialog({ target, onClose }: { target: AddServi
   const id = useId();
   const create = useCreateSupplyEntry();
   const [d, setD] = useState<ServiceDraft>(() => emptyService(todayIso()));
-  useEffect(() => {
-    if (target) setD(emptyService(todayIso()));
-  }, [target]);
   const kind = target?.kind ?? "laundry";
+  // Ako korisnik već ima ovu uslugu, ista se nudi unapred izabrana (paket, od koga je, mesečna naplata)
+  const facts = usePatientFacts(target?.patientId ?? "");
+  const options = useSupplyOptions(kind, { enabled: !!target && kind !== "physio" });
+  const last = kind === "physio" ? undefined : facts.data?.[kind]?.find((e) => e.option && e.status !== "rejected");
+  const lastOption = last?.option && options.data?.some((o) => o._id === last.option) ? last.option : "";
+  useEffect(() => {
+    if (!target) return;
+    const base = emptyService(todayIso());
+    setD(
+      lastOption && last
+        ? { ...base, optionId: lastOption, provider: last.provider, providerName: last.providerName ?? "", recurring: last.provider === "home" ? !!last.recurring : base.recurring }
+        : base
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ponovo samo kad se prozor otvori ili stignu podaci
+  }, [target, lastOption]);
 
   const submit = () => {
     if (!target) return;

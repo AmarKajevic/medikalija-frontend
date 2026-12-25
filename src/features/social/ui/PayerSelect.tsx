@@ -8,7 +8,9 @@ export default function PayerSelect({ id, value, onChange }: { id: string; value
   const add = useAddPayerOption();
   const current = payerLabel(value);
   const options: SearchOption[] = [...list, ...(current && !list.includes(current) ? [current] : [])].map((o) => ({ value: o, label: o }));
+  // Opcije su izrazi usred rečenice obrasca ("…plaća svojom penzijom"), pa se ne pišu velikim slovom
   return (
+    <div data-no-capitalize className="contents">
     <SearchSelect
       id={id}
       value={current}
@@ -24,5 +26,6 @@ export default function PayerSelect({ id, value, onChange }: { id: string; value
         }
       }}
     />
+    </div>
   );
 }

@@ -62,9 +62,10 @@ describe("SocialHome", () => {
     const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
     const list = (await screen.findByText("Procena · Jovanović Milica")).closest("ul")!;
     expect(within(list).getByText("kasni 2 dana")).toBeInTheDocument();
-    expect(within(list).getByText("Pozvati CSR · Jovanović Milica")).toBeInTheDocument();
+    // Podsetnika iz beleški više nema (beleške su izbačene)
+    expect(within(list).queryByText("Pozvati CSR · Jovanović Milica")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nova beleška" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Procena · Jovanović Milica/ })).toHaveAttribute("href", "/patients/p1?tab=social&social=documents&dosije=procena");
-    expect(screen.getByRole("button", { name: "Završi podsetnik: Pozvati CSR" })).toBeInTheDocument();
     // List praćenja: upis odmah sa početne (prozor sa gotovim rečenicama)
     await user.click(screen.getByRole("button", { name: "Upiši u list praćenja: Jovanović Milica" }));
     expect(await screen.findByRole("dialog", { name: "Upis u list praćenja" })).toBeInTheDocument();
@@ -99,11 +100,27 @@ describe("SocialHome", () => {
     expect(within(screen.getByRole("list", { name: "Korisnici" })).queryByText("Korisnik Stari")).not.toBeInTheDocument();
   });
 
-  it("podsetnik se završava jednim klikom", async () => {
-    api.post.mockResolvedValue({ data: { note: {} } });
-    const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
-    await user.click(await screen.findByRole("button", { name: "Završi podsetnik: Pozvati CSR" }));
-    expect(api.post).toHaveBeenCalledWith("/api/social-notes/n1/follow-up", { done: true });
+  it("lista je poređana po broju dosijea od manjeg ka većem; bez broja na kraju", async () => {
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/patient"))
+        return {
+          data: {
+            patients: [
+              { _id: "a", name: "Ana", lastName: "Deseti", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null, dossierNumber: "SR-2026/10" },
+              { _id: "b", name: "Bojan", lastName: "Bezbroja", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null },
+              { _id: "c", name: "Ceca", lastName: "Drugi", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null, dossierNumber: "SR-2026/2" },
+              { _id: "d", name: "Dara", lastName: "Prosla", admissionDate: "2020-01-01T00:00:00.000Z", dischargeDate: null, dossierNumber: "SR-2025/99" },
+            ],
+          },
+        };
+      return { data: { deadlines: [], overview: [] } };
+    });
+    renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    const list = await screen.findByRole("list", { name: "Korisnici" });
+    await within(list).findByText("Deseti Ana");
+    const text = list.textContent!;
+    const order = ["Prosla Dara", "Drugi Ceca", "Deseti Ana", "Bezbroja Bojan"].map((n) => text.indexOf(n));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
   });
 });
 

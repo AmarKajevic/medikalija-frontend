@@ -1,4 +1,5 @@
 import { ReactNode, useId } from "react";
+import { capitalizeOnInput } from "@shared/lib/capitalize";
 import { LuPlus, LuTrash2, LuWandSparkles } from "react-icons/lu";
 import Button from "@shared/ui/button/Button";
 import Field from "@shared/ui/form/Field";
@@ -125,7 +126,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
   if (mode === "social") return <SocialHealthFields basics={basics} onBasics={onBasics} profile={profile} onProfile={onProfile} errors={errors} admission={admission} />;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" onChangeCapture={capitalizeOnInput}>
       <Group visible={show("basic") && !ds2} title="Osnovni podaci">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Ime" htmlFor={f("name")} error={errors.name}>
@@ -222,7 +223,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             <div className="grid gap-4 sm:grid-cols-2">
               {!ds2 && (
                 <Field label="Broj dosijea" htmlFor={f("dossierNumber")}>
-                  <Input {...text("dossierNumber")} placeholder="npr. SR-2026/087" />
+                  <Input {...text("dossierNumber")} placeholder="npr. SR-2026/087" data-no-capitalize />
                 </Field>
               )}
               <Field label="Smeštaj (odeljenje, soba)" htmlFor={f("accommodation")}>

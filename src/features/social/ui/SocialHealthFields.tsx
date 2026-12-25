@@ -1,4 +1,5 @@
 import { ReactNode, useId } from "react";
+import { capitalizeOnInput } from "@shared/lib/capitalize";
 import { LuPlus, LuTrash2, LuWandSparkles } from "react-icons/lu";
 import { formatDay } from "@shared/lib/calendarDay";
 import Button from "@shared/ui/button/Button";
@@ -101,7 +102,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" onChangeCapture={capitalizeOnInput}>
       <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/[0.03] dark:text-gray-400">
         Redom kao obrazac 4 — List o socijalno-anamnestičkim podacima korisnika (DS-2). Ovi podaci se sami prepisuju u sve ostale obrasce.
       </p>
@@ -113,7 +114,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
           </Item>
         )}
         <Item label="Broj dosijea:" htmlFor={f("dossierNumber")} hint="Bez broja korisnik je „U pripremi“; može se upisati i kasnije.">
-          <Input {...text("dossierNumber")} placeholder="npr. SR-2026/087" />
+          <Input {...text("dossierNumber")} placeholder="npr. SR-2026/087" data-no-capitalize />
         </Item>
       </div>
 
