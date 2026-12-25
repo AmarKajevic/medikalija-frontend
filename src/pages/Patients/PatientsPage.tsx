@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@shared/ui/dialog/Dialog";
 import { ErrorState } from "@shared/ui/feedback/EmptyState";
 import { formatDay, toCalendarDay } from "@shared/lib/calendarDay";
 import { notify } from "@shared/lib/notify";
-import { newestFirst, usePatients } from "@features/patients/hooks/usePatients";
+import { byDossierNumber, newestFirst, usePatients } from "@features/patients/hooks/usePatients";
 import { useDeletePatient } from "@features/patients/hooks/useDeletePatient";
 import PurgePatientDialog from "@features/patients/ui/PurgePatientDialog";
 import RemoveDuplicatesDialog from "@features/patients/ui/RemoveDuplicatesDialog";
@@ -93,10 +93,12 @@ export default function PatientsPage() {
     discharged: all.filter((p) => p.dischargeDate).length,
     all: all.length,
   };
+  // Socijalni radnik: po broju dosijea od manjeg ka većem
+  const byDossier = user?.role === "social-worker";
   const rows = useMemo(
-    () => all.filter((p) => inFilter(p, filter)),
+    () => (byDossier ? byDossierNumber : (l: PatientRow[]) => l)(all.filter((p) => inFilter(p, filter))),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inFilter zavisi samo od splitByDossier
-    [all, filter, splitByDossier]
+    [all, filter, splitByDossier, byDossier]
   );
 
   const columns: Column<PatientRow>[] = [

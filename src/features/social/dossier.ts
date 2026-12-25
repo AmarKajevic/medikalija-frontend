@@ -619,7 +619,6 @@ export const DOC_TYPES: Record<DocType, DocTypeMeta> = {
     article: "čl. 16",
     description: "U roku od 10 dana od procene. Korisnik dobija primerak.",
     sections: [
-      S("otherProblems", "Drugi problemi"),
       S("goals", "Ciljevi koji se žele postići pružanjem usluge", "Svaki cilj u novom redu: 1. … 2. …"),
       S("activities", "Aktivnosti, usluge i mere"),
       S("outcomes", "Očekivani ishodi"),

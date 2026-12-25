@@ -84,7 +84,10 @@ export interface SupplyEntry {
   createdBy: (Person & { role?: string }) | string;
 }
 
-export type FactEntry = Pick<SupplyEntry, "_id" | "kind" | "name" | "amount" | "unitPriceRSD" | "provider" | "providerName" | "date" | "status" | "recurring" | "endDate">;
+export type FactEntry = Pick<SupplyEntry, "_id" | "kind" | "name" | "amount" | "unitPriceRSD" | "provider" | "providerName" | "date" | "status" | "recurring" | "endDate"> & {
+  /** Paket (id opcije) */
+  option?: string | null;
+};
 
 export interface PatientFacts {
   care: { mobility: string; selfCare: string; communication: string };

@@ -14,6 +14,7 @@ vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user
 import SuppliesPage from "@pages/supplies/SuppliesPage";
 import SupplyReview from "./ui/SupplyReview";
 import PatientFacts from "./ui/PatientFacts";
+import AddServiceDialog from "./ui/AddServiceDialog";
 import { LaundryPricesSection } from "@pages/catalog/sections/SupplyPricesSection";
 
 const option = { _id: "o1", kind: "laundry", name: "Pranje i peglanje", priceRSD: 2500, active: true };
@@ -113,12 +114,22 @@ describe("odobravanje i karton", () => {
   });
 
   it("Osnovno: pokretljivost, cena iz ugovora i od koga je usluga", async () => {
+    auth.user.role = "admin";
     renderWithProviders(<PatientFacts patientId="p1" />);
     expect(await screen.findByText("Polupokretan, hoda uz hodalicu")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dodaj" })).toBeNull();
     expect(screen.getByText(/950,00 € mesečno/)).toBeInTheDocument();
     expect(screen.getByText(/od srodnika \(ćerka Jovana\)/i)).toBeInTheDocument();
     expect(screen.getAllByText("Nema unosa")).toHaveLength(2);
     expect(screen.getByText("Dodatne fizikalne terapije")).toBeInTheDocument();
+  });
+
+  it("socijalni radnik: kartice su samo obaveštajne, bez pokretljivosti i bez dugmadi Dodaj", async () => {
+    renderWithProviders(<PatientFacts patientId="p1" />);
+    expect(await screen.findByText(/od srodnika \(ćerka Jovana\)/i)).toBeInTheDocument();
+    expect(screen.queryByText("Pokretljivost i samostalnost")).toBeNull();
+    expect(screen.queryByText("Polupokretan, hoda uz hodalicu")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dodaj" })).toBeNull();
   });
 });
 
@@ -174,14 +185,16 @@ describe("dodatne fizikalne terapije i mesečne usluge", () => {
   });
 });
 
-describe("dodavanje usluge postojećem korisniku (karton)", () => {
-  it("perionica: paket i datum početka korišćenja; fizikalna: puta nedeljno", async () => {
-    const { user } = renderWithProviders(<PatientFacts patientId="p1" patientName="Milica Jovanović" />);
-    await screen.findByText("Polupokretan, hoda uz hodalicu");
-    const [laundryAdd] = screen.getAllByRole("button", { name: "Dodaj" });
-    await user.click(laundryAdd!);
-    let dialog = await screen.findByRole("dialog", { name: "Usluge perionice veša: Milica Jovanović" });
+describe("dodavanje usluge postojećem korisniku", () => {
+  it("perionica: paket i datum početka korišćenja", async () => {
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/supplies/options")) return { data: { options: [option] } };
+      return { data: { care: { mobility: "", selfCare: "", communication: "" }, contract: null, laundry: [], hygiene: [], physio: [], canManage: true } };
+    });
+    const { user } = renderWithProviders(<AddServiceDialog target={{ kind: "laundry", patientId: "p1", patientName: "Milica Jovanović" }} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Usluge perionice veša: Milica Jovanović" });
     await waitFor(() => expect(within(dialog).getByLabelText("Paket")).toBeEnabled());
+    expect(within(dialog).getByLabelText("Paket")).toHaveValue("");
     await user.selectOptions(within(dialog).getByLabelText("Paket"), "o1");
     await user.click(within(dialog).getByText("Od doma"));
     expect(within(dialog).getByLabelText("Datum početka korišćenja")).toBeInTheDocument();
@@ -189,9 +202,30 @@ describe("dodavanje usluge postojećem korisniku (karton)", () => {
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "laundry", patientId: "p1", optionId: "o1", provider: "home", recurring: true, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }))
     );
+  });
 
-    await user.click(screen.getAllByRole("button", { name: "Dodaj" })[2]!);
-    dialog = await screen.findByRole("dialog", { name: "Dodatne fizikalne terapije: Milica Jovanović" });
+  it("perionica: ako je usluga već dodavana, paket je unapred izabran", async () => {
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/supplies/options")) return { data: { options: [option] } };
+      return {
+        data: {
+          care: { mobility: "", selfCare: "", communication: "" },
+          contract: null,
+          laundry: [{ _id: "x", kind: "laundry", option: "o1", name: "Pranje i peglanje", amount: 1, provider: "relative", providerName: "ćerka Jovana", date: "2026-12-04T00:00:00Z", status: "logged" }],
+          hygiene: [],
+          physio: [],
+          canManage: true,
+        },
+      };
+    });
+    renderWithProviders(<AddServiceDialog target={{ kind: "laundry", patientId: "p1", patientName: "Milica Jovanović" }} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Usluge perionice veša: Milica Jovanović" });
+    await waitFor(() => expect(within(dialog).getByLabelText("Paket")).toHaveValue("o1"));
+  });
+
+  it("fizikalna: puta nedeljno", async () => {
+    const { user } = renderWithProviders(<AddServiceDialog target={{ kind: "physio", patientId: "p1", patientName: "Milica Jovanović" }} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Dodatne fizikalne terapije: Milica Jovanović" });
     await user.type(within(dialog).getByLabelText("Koliko puta nedeljno"), "3");
     await user.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", optionId: "", timesPerWeek: 3 })));

@@ -1,14 +1,11 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
-  LuBellRing,
   LuCalendarDays,
-  LuCheck,
   LuClipboardCheck,
   LuFileText,
   LuFolderOpen,
   LuIdCard,
-  LuPlus,
   LuSearch,
   LuUserPlus,
   LuUsers,
@@ -26,12 +23,10 @@ import { ACCENTS } from "@shared/ui/accent";
 import { matchesSearch } from "@shared/lib/search";
 import EmptyState from "@shared/ui/feedback/EmptyState";
 import { Skeleton } from "@shared/ui/feedback/Spinner";
-import { notify } from "@shared/lib/notify";
 import { formatDay } from "@shared/lib/calendarDay";
 import { describeWhen, useCalendarEvents } from "@features/calendar/model";
 import { eventColorClass } from "@features/calendar/colors";
-import { newestFirst, usePatients } from "@features/patients/hooks/usePatients";
-import { useFollowUpDone, useSocialNotes } from "@features/social/model";
+import { byDossierNumber, usePatients } from "@features/patients/hooks/usePatients";
 import { DEADLINE_LABEL, useSocialDeadlines, type SocialDeadline } from "@features/social/dossier";
 import { buildSocialTasks, daysFrom, filterTasks, SocialTask, TaskFilter } from "@features/social/lib/tasks";
 import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
@@ -45,8 +40,8 @@ type PatientRow = { _id: string; name: string; lastName: string; admissionDate: 
 /** Na smeštaju = ima broj dosijea; bez njega je korisnik "u pripremi" */
 const hasDossier = (p: PatientRow) => !!p.dossierNumber?.trim();
 
-/** Profil korisnika na socijalnoj sekciji (dosije, karton ili beleške) */
-const socialLink = (id: string, section: "documents" | "profile" | "notes" = "profile") => `${paths.patient(id)}?tab=social&social=${section}`;
+/** Profil korisnika na socijalnoj sekciji (dosije ili karton) */
+const socialLink = (id: string, section: "documents" | "profile" = "profile") => `${paths.patient(id)}?tab=social&social=${section}`;
 /** Dosije: deo "Prijem korisnika" ili "Stručni postupak" */
 const dossierLink = (id: string, part: "prijem" | "procena") => `${socialLink(id, "documents")}&dosije=${part}`;
 
@@ -58,14 +53,13 @@ const daysText = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "dan" :
 const stepLabel = (what: string, days: number) =>
   days < 0 ? `Kasni ${daysText(-days)}: ${what.toLowerCase()}` : days === 0 ? `${what}: danas` : days === 1 ? `${what}: sutra` : `${what} za ${daysText(days)}`;
 const dueTone = (days: number) => (days < 0 ? "error" : days <= 2 ? "warning" : "light") as "error" | "warning" | "light";
-/** Gde vodi stavka radne liste: stručni rok → dosije (procena), list praćenja i podsetnik → beleške */
-const taskLink = (t: SocialTask) => (t.kind === "deadline" && t.step !== "tracking" ? dossierLink(t.patient._id, "procena") : socialLink(t.patient._id, "notes"));
+/** Gde vodi stavka radne liste: stručni rok → dosije (procena) */
+const taskLink = (t: SocialTask) => dossierLink(t.patient._id, "procena");
 
 // Početna za socijalnog radnika: lista korisnika (glavni deo — dosije i karton jednim klikom),
 // a sa strane šta kasni i šta je sledeće (rokovi po Pravilniku i podsetnici), termini i prečice.
 export default function SocialHome({ greeting, today }: { greeting: string; today: string }) {
   const { user } = useAuth();
-  const [creating, setCreating] = useState(false);
   // Mesečni list praćenja: upis odmah sa početne, bez odlaska na stranicu beleški
   const [tracking, setTracking] = useState<SocialTask["patient"] | null>(null);
   const [toNumber, setToNumber] = useState<PatientRow | null>(null);
@@ -76,10 +70,8 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   const [listFilter, setListFilter] = useState<ListFilter>("active");
   const overview = useSocialOverview();
 
-  const followups = useSocialNotes({ followUp: "open", limit: 300 });
   const deadlines = useSocialDeadlines();
   const patientsQuery = usePatients();
-  const done = useFollowUpDone();
   const range = useMemo(() => {
     const now = new Date();
     return { from: now.toISOString(), to: new Date(now.getTime() + 7 * 86_400_000).toISOString() };
@@ -99,11 +91,11 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
     return m;
   }, [deadlines.data]);
 
-  const tasks = useMemo(() => buildSocialTasks(deadlines.data ?? [], followups.data ?? [], DEADLINE_LABEL), [deadlines.data, followups.data]);
+  const tasks = useMemo(() => buildSocialTasks(deadlines.data ?? [], [], DEADLINE_LABEL), [deadlines.data]);
   const overdue = tasks.filter((t) => t.days < 0).length;
   const shown = filterTasks(tasks, filter);
   const visible = showAll ? shown : shown.slice(0, 8);
-  const tasksLoading = deadlines.isLoading || followups.isLoading;
+  const tasksLoading = deadlines.isLoading;
 
   // Lista korisnika: glavni deo početne strane (pretraga, novi prijemi, otpušteni)
   const isNew = (p: PatientRow) => daysFrom(p.admissionDate) >= -30 && daysFrom(p.admissionDate) <= 0;
@@ -113,10 +105,8 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
     const q = query.trim();
     const filtered = base
       .filter((p) => !q || matchesSearch(`${p.dossierNumber ?? ""} ${p.name} ${p.lastName}`, q));
-    // Prvo korisnici na smeštaju (imaju broj dosijea), pa oni u pripremi; u svakoj grupi poslednji dodati prvi
-    const sorted = newestFirst(filtered);
-    if (listFilter === "discharged") return sorted;
-    return [...sorted.filter(hasDossier), ...sorted.filter((p) => !hasDossier(p))];
+    // Po broju dosijea od manjeg ka većem; korisnici u pripremi (bez broja) na kraju
+    return byDossierNumber(filtered);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
   }, [patients, listFilter, query]);
 
@@ -151,9 +141,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
           : null;
 
 
-  const completeFollowUp = (t: SocialTask) =>
-    t.noteId &&
-    done.mutate({ id: t.noteId, done: true }, { onSuccess: () => notify.success("Podsetnik je završen."), onError: (err) => notify.error(err) });
 
   return (
     <>
@@ -161,14 +148,9 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
         title={`${greeting}, ${user?.name ?? ""}`}
         description={<span className="capitalize">{today}</span>}
         actions={
-          <>
-            <Button size="sm" variant="outline" startIcon={<LuUserPlus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-              Novi korisnik
-            </Button>
-            <Button size="sm" startIcon={<LuPlus className="h-4 w-4" />} onClick={() => setCreating(true)}>
-              Nova beleška
-            </Button>
-          </>
+          <Button size="sm" startIcon={<LuUserPlus className="h-4 w-4" />} onClick={() => setAdding(true)}>
+            Novi korisnik
+          </Button>
         }
       />
 
@@ -291,7 +273,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
             <CardHeader
               icon={<LuClipboardCheck />}
               title="Za uraditi"
-              description="Procene, individualni planovi, pregledi plana i podsetnici — najhitnije prvo"
+              description="Procene, individualni planovi, pregledi plana i list praćenja — najhitnije prvo"
               actions={
                 <Link to={`${paths.social}?view=deadlines`} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
                   Svi rokovi
@@ -327,12 +309,10 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                   {visible.map((t) => (
                     <li key={t.id} className="group flex items-center gap-3 px-5 py-3">
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                          t.kind === "deadline" ? "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400" : "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300"
-                        }`}
-                        title={t.kind === "deadline" ? "Rok po Pravilniku" : "Podsetnik iz beleške"}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400"
+                        title="Rok po Pravilniku"
                       >
-                        {t.kind === "deadline" ? <LuFileText className="h-4 w-4" /> : <LuBellRing className="h-4 w-4" />}
+                        <LuFileText className="h-4 w-4" />
                       </span>
                       {isTracking(t) ? (
                         // List praćenja: klik odmah otvara upis (gotove rečenice), rok se posle sam pomeri
@@ -359,18 +339,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                       <Badge size="sm" color={dueTone(t.days)}>
                         {dueLabel(t.days)}
                       </Badge>
-                      {t.kind === "followup" && (
-                        <button
-                          type="button"
-                          onClick={() => completeFollowUp(t)}
-                          disabled={done.isPending}
-                          aria-label={`Završi podsetnik: ${t.title}`}
-                          title="Označi kao završeno"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-success-50 hover:text-success-600 dark:hover:bg-success-500/10"
-                        >
-                          <LuCheck className="h-4 w-4" />
-                        </button>
-                      )}
                     </li>
                   ))}
                 </ul>
@@ -408,7 +376,6 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
         </div>
       </div>
 
-      <SocialNoteDialog open={creating} onClose={() => setCreating(false)} />
       <SocialNoteDialog open={!!tracking} onClose={() => setTracking(null)} patientId={tracking?._id} patientName={tracking ? `${tracking.name} ${tracking.lastName}` : undefined} tracking />
       <NewResidentDialog open={adding} onClose={() => setAdding(false)} />
       <DossierNumberDialog patient={toNumber} onClose={() => setToNumber(null)} />

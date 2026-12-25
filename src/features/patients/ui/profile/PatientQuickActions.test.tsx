@@ -20,7 +20,6 @@ vi.mock("@features/supplies/ui/AddServiceDialog", () => ({
 }));
 vi.mock("@features/calendar/ui/EventDialog", () => ({ default: ({ draft }: { draft: { patientId: string } }) => <p>termin za {draft.patientId}</p> }));
 vi.mock("@features/physio/ui/PhysioEntryForm", () => ({ default: ({ patientId }: { patientId: string }) => <p>fizikalna za {patientId}</p> }));
-vi.mock("@features/social/ui/SocialNoteDialog", () => ({ default: ({ open, patientId }: { open: boolean; patientId: string }) => (open ? <p>beleška za {patientId}</p> : null) }));
 
 import PatientQuickActions from "./PatientQuickActions";
 
@@ -34,7 +33,7 @@ beforeEach(() => {
 describe("Dodaj za korisnika", () => {
   it("administrator: sve na jednom mestu", async () => {
     const { user } = renderWithProviders(<PatientQuickActions patientId="p1" patientName="Milica Jovanović" role="admin" />);
-    expect(names()).toEqual(["Porodične zalihe", "Perionica veša", "Higijenski paket", "Dodatna fizikalna", "Fizikalna terapija", "Lekarski izveštaj", "Socijalna beleška", "Termin"]);
+    expect(names()).toEqual(["Porodične zalihe", "Perionica veša", "Higijenski paket", "Dodatna fizikalna", "Fizikalna terapija", "Lekarski izveštaj", "Termin"]);
     expect(screen.getByRole("link", { name: "Lekarski izveštaj" })).toHaveAttribute("href", "/reports/new?patient=p1");
 
     await user.click(screen.getByRole("button", { name: "Porodične zalihe" }));
@@ -48,8 +47,8 @@ describe("Dodaj za korisnika", () => {
     expect(screen.getByText("usluga hygiene za p1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Termin" }));
     expect(screen.getByText("termin za p1")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Socijalna beleška" }));
-    expect(screen.getByText("beleška za p1")).toBeInTheDocument();
+    // Socijalnih beleški više nema
+    expect(screen.queryByRole("button", { name: "Socijalna beleška" })).toBeNull();
   });
 
   it("sestra: porodične zalihe i termin; bez usluga, izveštaja i beleški", () => {
@@ -58,8 +57,8 @@ describe("Dodaj za korisnika", () => {
     expect(names()).toEqual(["Porodične zalihe", "Termin"]);
   });
 
-  it("socijalni radnik: usluge, beleška i termin", () => {
+  it("socijalni radnik: usluge i termin (bez beleške)", () => {
     renderWithProviders(<PatientQuickActions patientId="p1" patientName="Milica Jovanović" role="social-worker" />);
-    expect(names()).toEqual(["Perionica veša", "Higijenski paket", "Dodatna fizikalna", "Socijalna beleška", "Termin"]);
+    expect(names()).toEqual(["Perionica veša", "Higijenski paket", "Dodatna fizikalna", "Termin"]);
   });
 });

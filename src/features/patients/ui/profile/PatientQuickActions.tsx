@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { LuActivity, LuCalendarPlus, LuFilePlus, LuNotebookPen, LuPackageOpen, LuShirt, LuSparkles, LuHandHelping } from "react-icons/lu";
-import { CARE_ROLES, hasRole, paths, PHYSIO_ROLES, REPORT_WRITE_ROLES, SCHEDULER_ROLES, SOCIAL_WRITE_ROLES } from "@app/paths";
+import { LuActivity, LuCalendarPlus, LuFilePlus, LuPackageOpen, LuShirt, LuSparkles, LuHandHelping } from "react-icons/lu";
+import { CARE_ROLES, hasRole, paths, PHYSIO_ROLES, REPORT_WRITE_ROLES, SCHEDULER_ROLES } from "@app/paths";
 import Button, { ButtonLink } from "@shared/ui/button/Button";
 import Dialog from "@shared/ui/dialog/Dialog";
 import { usePatientFacts, type SupplyKind } from "@features/supplies/model";
@@ -9,9 +9,8 @@ import { AddFamilyStockForm } from "@features/inventory/ui/FamilyStockPanel";
 import { newDraft, type Draft } from "@features/calendar/model";
 import EventDialog from "@features/calendar/ui/EventDialog";
 import PhysioEntryForm from "@features/physio/ui/PhysioEntryForm";
-import SocialNoteDialog from "@features/social/ui/SocialNoteDialog";
 
-export type QuickDialog = "family" | "physio" | "note" | null;
+export type QuickDialog = "family" | "physio" | null;
 
 interface Props {
   patientId: string;
@@ -56,8 +55,6 @@ export default function PatientQuickActions({ patientId, patientName, role, open
         Lekarski izveštaj
       </ButtonLink>
     );
-  if (hasRole(role, SOCIAL_WRITE_ROLES))
-    actions.push(<Action key="note" icon={<LuNotebookPen />} tone="text-indigo-500" onClick={() => setOpen("note")}>Socijalna beleška</Action>);
   if (hasRole(role, SCHEDULER_ROLES))
     actions.push(<Action key="event" icon={<LuCalendarPlus />} tone="text-blue-light-600" onClick={() => setEvent(newDraft({ patientId }))}>Termin</Action>);
 
@@ -74,7 +71,6 @@ export default function PatientQuickActions({ patientId, patientName, role, open
       <Dialog open={open === "physio"} onClose={close} size="md" title="Fizikalna terapija" description={`Nova terapija za: ${patientName}`}>
         <PhysioEntryForm patientId={patientId} onSaved={close} />
       </Dialog>
-      {hasRole(role, SOCIAL_WRITE_ROLES) && <SocialNoteDialog open={open === "note"} onClose={close} patientId={patientId} patientName={patientName} />}
       <AddServiceDialog target={service} onClose={() => setService(null)} />
       {event && <EventDialog draft={event} lockPatient onClose={() => setEvent(null)} />}
     </section>
