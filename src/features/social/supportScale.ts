@@ -88,7 +88,8 @@ export const SCALE_GROUPS: ScaleGroup[] = [
     key: "instrumental",
     label: "Instrumentalne životne veštine",
     short: "IADL",
-    bands: [15, 22, 30, 36],
+    // 8 stavki (bez "Radno angažovanje / obrazovanje"): granice za 9 stavki [15, 22, 30, 36] × 8/9
+    bands: [13, 20, 27, 32],
     items: [
       item(
         "transport",
@@ -129,14 +130,6 @@ export const SCALE_GROUPS: ScaleGroup[] = [
         "Uz podršku drugog održava higijenu ličnog/grupnog prostora.",
         "Samostalno održava higijenu ličnog/grupnog prostora, nema usvojene navike i ne pokazuje inicijativu.",
         "Ima usvojene navike o održavanju higijene ličnog/grupnog prostora."
-      ),
-      item(
-        "work",
-        "Radno angažovanje / obrazovanje",
-        "Nije moguće radno ga angažovati ili nije radno angažovan u skladu sa kapacitetima.",
-        "Uz podršku drugog lica može da obavlja određene radne zadatke.",
-        "Samostalno obavlja radne zadatke na kojima je angažovan, ali nisu sve veštine razvijene i nije u potpunosti uspostavljena odgovornost.",
-        "Samostalno obavlja radne zadatke na kojima je angažovan; razvijene su potrebne veštine i uspostavljena odgovornost."
       ),
       item(
         "cooking",
