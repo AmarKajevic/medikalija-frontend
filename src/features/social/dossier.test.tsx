@@ -13,7 +13,7 @@ vi.mock("@shared/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useNavigate: () => navigate }));
 
-import { changedFields, deadlineState, fillFromContact, EMPTY_PROFILE, formatAmountText, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
+import { changedFields, DOC_TYPES, deadlineState, fillFromContact, EMPTY_PROFILE, formatAmountText, DossierPatient, isValidJmbg, jmbgInfo, SCALE_GROUPS, SocialDocument, SocialProfile } from "./dossier";
 import SocialProfileDialog from "./ui/SocialProfileDialog";
 import NewResidentDialog from "./ui/NewResidentDialog";
 import AddPatientDialog from "@features/patients/ui/AddPatientDialog";
@@ -382,7 +382,7 @@ describe("stručni dokumenti po obrascima", () => {
     expect(within(toilet).getByRole("option", { name: /^4 — Samostalno koristi toalet, održava higijenu/ })).toBeInTheDocument();
     await user.selectOptions(toilet, "4");
     expect(screen.getByText("Samostalno koristi toalet, održava higijenu genitalne regije i toaleta.", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText(/ocenjeno 1\/26/)).toBeInTheDocument();
+    expect(screen.getByText(/ocenjeno 1\/25/)).toBeInTheDocument();
 
     // Sve stavke 3 → 3. stepen u svakoj oblasti → 3. stepen
     for (const { key } of SCALE_GROUPS.flatMap((g) => g.items)) {
@@ -750,13 +750,13 @@ describe("pokrivenost: svaki podatak iz obrazaca ima polje", () => {
 describe("poslovna sposobnost, srodnici i prestanak smeštaja", () => {
   const profile = { ...structuredClone(EMPTY_PROFILE), _id: "sp", updatedAt: "2026-11-10T10:00:00.000Z" } as unknown as SocialProfile;
 
-  it("poslovna sposobnost: orijentisan i svestan; srodnik ima i e-poštu", async () => {
+  it("poslovna sposobnost: „nije lišen poslovne sposobnosti” umesto „sposoban/svestan”; srodnik ima i e-poštu", async () => {
     const { user } = renderWithProviders(<NewResidentDialog open onClose={vi.fn()} />);
     const legal = screen.getByLabelText("5. Da li je korisnik lišen poslovne sposobnosti, čijom odlukom i broj rešenja:");
     const names = within(legal).getAllByRole("option").map((o) => o.textContent);
-    expect(names).toEqual(expect.arrayContaining(["poslovno sposoban (orijentisan)", "svestan (orijentisan)"]));
-    // Svestan i orijentisan nema staratelja
-    await user.selectOptions(legal, "svestan (orijentisan)");
+    expect(names).toEqual(["Nije uneto", "nije lišen poslovne sposobnosti", "delimično lišen poslovne sposobnosti", "potpuno lišen poslovne sposobnosti", "privremeno starateljstvo"]);
+    // Nije lišen → nema staratelja
+    await user.selectOptions(legal, "nije lišen poslovne sposobnosti");
     expect(screen.queryByText("Datum rešenja o starateljstvu:")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dodaj lice" }));
     await user.type(screen.getByLabelText("Posetilac 1 — e-pošta"), "jovana@primer.rs");
@@ -811,5 +811,13 @@ describe("broj dosijea iz liste korisnika", () => {
     await user.click(screen.getByRole("button", { name: "Sačuvaj" }));
     expect(api.patch).toHaveBeenCalledWith("/api/social/profile/p1", { profile: { dossierNumber: "SR-2026/091" } });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+});
+
+describe("izbačena polja (zahtev doma)", () => {
+  it("skala bez „Radno angažovanje / obrazovanje”, ponovni pregled bez „Drugi problemi”", () => {
+    expect(SCALE_GROUPS.flatMap((g) => g.items.map((i) => i.key))).not.toContain("work");
+    expect(SCALE_GROUPS.flatMap((g) => g.items).length).toBe(25);
+    expect(DOC_TYPES.plan_review.sections.map((s) => s.key)).not.toContain("otherProblems");
   });
 });

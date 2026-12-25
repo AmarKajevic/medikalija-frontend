@@ -119,7 +119,7 @@ export interface SocialProfileInput {
   incomeAmount: string;
   /** Stari ključ ("family"...) ili tekst izbora ("svojom penzijom + porodica") */
   payer: string;
-  legalCapacity: "" | "full" | "conscious" | "partial" | "none" | "temporary";
+  legalCapacity: "" | "full" | "partial" | "none" | "temporary";
   guardian: { name: string; relation: string; address: string; phone: string; decisionNumber: string; decisionDate: string | null; authority: string };
   trustedPerson: { name: string; relation: string; phone: string };
   placementBasis: "" | "contract" | "csr";
@@ -226,6 +226,8 @@ export function profileToInput(p: SocialProfile | null): SocialProfileInput {
   return {
     ...structuredClone(EMPTY_PROFILE),
     ...p,
+    // Raniji izbor "svestan (orijentisan)" → "nije lišen poslovne sposobnosti"
+    legalCapacity: (p.legalCapacity as string) === "conscious" ? "full" : p.legalCapacity,
     guardian: { ...EMPTY_PROFILE.guardian, ...p.guardian, decisionDate: d(p.guardian?.decisionDate) },
     trustedPerson: { ...EMPTY_PROFILE.trustedPerson, ...p.trustedPerson },
     contractDate: d(p.contractDate),
@@ -344,8 +346,7 @@ export const MARITAL_LABEL: Record<string, string> = {
   widowed: "udovac / udovica",
 };
 export const LEGAL_CAPACITY_LABEL: Record<string, string> = {
-  full: "poslovno sposoban (orijentisan)",
-  conscious: "svestan (orijentisan)",
+  full: "nije lišen poslovne sposobnosti",
   partial: "delimično lišen poslovne sposobnosti",
   none: "potpuno lišen poslovne sposobnosti",
   temporary: "privremeno starateljstvo",
@@ -606,7 +607,7 @@ export const DOC_TYPES: Record<DocType, DocTypeMeta> = {
     short: "Stepen podrške",
     form: "11",
     article: "čl. 14",
-    description: "Skala od 26 stavki (1 = ne može samostalno, 4 = potpuno samostalno); zbirove i stepen podrške aplikacija računa sama. Zaključen stepen prelazi u karton.",
+    description: "Skala od 25 stavki (1 = ne može samostalno, 4 = potpuno samostalno); zbirove i stepen podrške aplikacija računa sama. Zaključen stepen prelazi u karton.",
     sections: [S("duration", "Vremensko trajanje usluge", "npr. neodređeno"), S("otherProblems", "Drugi problemi"), S("observations", "Zapažanja")],
     scale: true,
     nextDate: { label: "Datum ponovne procene", hint: "Obično za 12 meseci.", months: 12 },
@@ -636,7 +637,6 @@ export const DOC_TYPES: Record<DocType, DocTypeMeta> = {
     article: "čl. 17",
     description: "Evaluacija — procena uspešnosti realizacije individualnog plana usluge.",
     sections: [
-      S("otherProblems", "Drugi problemi"),
       S("selfCare", "Sposobnosti neposredne brige o sebi i kretanja u objektu doma i spoljnoj sredini"),
       S("communication", "Komunikacija i orijentacija"),
       S("social", "Socijalni odnosi u domu i učešće u organizovanim aktivnostima"),
@@ -687,6 +687,7 @@ export const LEGACY_SECTION_LABEL: Record<string, string> = {
   summary: "Osnov plana",
   adaptation: "Period prilagođavanja",
   changes: "Izmene",
+  otherProblems: "Drugi problemi",
 };
 
 export const DOC_ORDER: DocType[] = ["intake", "anamnesis", "assessment", "support_scale", "plan", "plan_review"];
