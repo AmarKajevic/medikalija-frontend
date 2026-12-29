@@ -21,6 +21,7 @@ import SocialNoteDialog from "./ui/SocialNoteDialog";
 import DossierNumberDialog from "./ui/DossierNumberDialog";
 import { carryOver, previousDocument } from "./lib/carryOver";
 import SocialDocumentDialog from "./ui/SocialDocumentDialog";
+import SocialFormsPanel from "./ui/SocialFormsPanel";
 import SocialDeadlinesList from "./ui/SocialDeadlinesList";
 import { checkTemplate, fillTemplate } from "./lib/wordTemplate";
 import { notify } from "@shared/lib/notify";
@@ -325,10 +326,14 @@ describe("novi korisnik", () => {
       "Visoka stručna sprema (VSS)",
     ]);
     await user.selectOptions(education, "Srednja stručna sprema (SSS)");
-    // Osnov osiguranja je obično polje (upisuje se broj); socijalni status ga ne menja
+    // Osnov osiguranja: šifra iz liste (prva je 401 — korisnik penzije); socijalni status ga ne menja
     await user.selectOptions(screen.getByLabelText("10. Socijalni status:"), "TNP (tuđa nega i pomoć)");
-    expect(screen.getByLabelText("11. Zdravstveno osiguranje-osnov:")).toHaveValue("");
-    await user.type(screen.getByLabelText("11. Zdravstveno osiguranje-osnov:"), "18");
+    const basis = screen.getByLabelText("11. Zdravstveno osiguranje-osnov:");
+    await user.click(basis);
+    const options = await screen.findAllByRole("option");
+    expect(options.find((o) => /^\d{3} — /.test(o.textContent ?? ""))).toHaveTextContent("401 — korisnik penzije (po domaćim propisima)");
+    await user.type(basis, "413");
+    await user.click(await screen.findByRole("option", { name: "413 — lice starije od 65 godina" }));
     expect(screen.queryByLabelText("Datum rešenja o starateljstvu:")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("5. Da li je korisnik lišen poslovne sposobnosti, čijom odlukom i broj rešenja:"), "privremeno starateljstvo");
     expect(screen.getByLabelText("Datum rešenja o starateljstvu:")).toBeInTheDocument();
@@ -344,7 +349,7 @@ describe("novi korisnik", () => {
       fatherName: "Ilić Marko",
       education: "Srednja stručna sprema (SSS)",
       pensionType: "tnp",
-      insuranceBasis: "18",
+      insuranceBasis: "413 — lice starije od 65 godina",
       legalCapacity: "temporary",
       healthInsuranceNumber: "12345678901",
       idCardNumber: "009876543",
@@ -423,6 +428,46 @@ describe("stručni dokumenti po obrascima", () => {
     expect(screen.getByText("Dijabetes")).toBeInTheDocument();
     expect(screen.getByText("2. stepen")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Obrazac (Word)" })).toBeInTheDocument();
+  });
+
+  it("ponovo primljen korisnik: dokument sa datumom pre ponovnog prijema ne nestaje — upozorenje i „Raniji dokumenti”", async () => {
+    const intake = {
+      _id: "i1",
+      patient: "p1",
+      createdAt: "2026-12-25T00:00:00.000Z",
+      updatedAt: "2026-12-25T00:00:00.000Z",
+      type: "intake",
+      date: "2021-06-08T00:00:00.000Z",
+      status: "final",
+      sections: { attitude: "Saglasna." },
+      supportLevel: 0,
+      participants: "",
+      goals: [],
+      nextReview: null,
+      author: { _id: "u", name: "S", lastName: "R", role: "social-worker" },
+      finalizedBy: null,
+      finalizedAt: "2026-12-25T00:00:00.000Z",
+    };
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/social/profile/")) return { data: { patient: { ...patient, admissionDate: "2026-12-10T00:00:00.000Z", previousStays: [{ admissionDate: "2021-06-07T00:00:00.000Z", dischargeDate: "2026-12-09T00:00:00.000Z" }] }, profile: null } };
+      if (url.startsWith("/api/social/documents")) return { data: { documents: [intake] } };
+      if (url.startsWith("/api/social/deadlines")) return { data: { deadlines: [] } };
+      return { data: { fields: {}, lists: {} } };
+    });
+    renderWithProviders(<SocialFormsPanel patientId="p1" patientName="Milica Jovanović" canWrite active groups={["admission"]} title="Prijem korisnika" />);
+    expect(await screen.findByText("Raniji dokumenti")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Prijemna procena · 08\.06\.2021.*pre ponovnog prijema/ })).toBeInTheDocument();
+
+    const { user } = renderWithProviders(
+      <SocialDocumentDialog open onClose={vi.fn()} patientId="p1" patientName="P" type="intake" canWrite admissionDate="2026-12-10T00:00:00.000Z" stayFrom="2026-12-10" />
+    );
+    const date = screen.getByLabelText("Datum");
+    // predlog je datum prijema, a menja se slobodno
+    expect(date).toHaveValue("10.12.2026");
+    await user.clear(date);
+    await user.type(date, "08.06.2021");
+    expect(date).toHaveValue("08.06.2021");
+    expect(screen.getByRole("alert")).toHaveTextContent(/ponovo primljen 10\.12\.2026/);
   });
 
   it("izmena podataka: zaključen dokument se otvara za ispravke i ponovo zaključuje", async () => {

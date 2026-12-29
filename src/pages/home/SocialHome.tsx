@@ -45,7 +45,9 @@ const socialLink = (id: string, section: "documents" | "profile" = "profile") =>
 /** Dosije: deo "Prijem korisnika" ili "Stručni postupak" */
 const dossierLink = (id: string, part: "prijem" | "procena") => `${socialLink(id, "documents")}&dosije=${part}`;
 
-type ListFilter = "active" | "new" | "discharged";
+type ListFilter = "assessment" | "tracking" | "active" | "new" | "discharged";
+/** Glavni filteri: korisnici kojima predstoji procena ili list praćenja (najhitniji prvi) */
+const isStepFilter = (f: ListFilter): f is "assessment" | "tracking" => f === "assessment" || f === "tracking";
 
 const dueLabel = (days: number) => (days < 0 ? `kasni ${-days} ${-days === 1 ? "dan" : "dana"}` : days === 0 ? "danas" : days === 1 ? "sutra" : `za ${days} dana`);
 const daysText = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "dan" : "dana"}`;
@@ -67,7 +69,7 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   const [filter, setFilter] = useState<TaskFilter>("all");
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState("");
-  const [listFilter, setListFilter] = useState<ListFilter>("active");
+  const [listFilter, setListFilter] = useState<ListFilter>("assessment");
   const overview = useSocialOverview();
 
   const deadlines = useSocialDeadlines();
@@ -100,15 +102,18 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
   // Lista korisnika: glavni deo početne strane (pretraga, novi prijemi, otpušteni)
   const isNew = (p: PatientRow) => daysFrom(p.admissionDate) >= -30 && daysFrom(p.admissionDate) <= 0;
   const discharged = patients.filter((p) => p.dischargeDate);
+  const dueOf = (p: PatientRow, kind: "assessment" | "tracking") => stepsBy.get(p._id)?.find((d) => d.kind === kind)?.due;
+  const withStep = (kind: "assessment" | "tracking") => active.filter((p) => dueOf(p, kind));
   const residents = useMemo(() => {
-    const base = listFilter === "discharged" ? discharged : listFilter === "new" ? newcomers : active;
     const q = query.trim();
-    const filtered = base
-      .filter((p) => !q || matchesSearch(`${p.dossierNumber ?? ""} ${p.name} ${p.lastName}`, q));
+    const search = (list: PatientRow[]) => list.filter((p) => !q || matchesSearch(`${p.dossierNumber ?? ""} ${p.name} ${p.lastName}`, q));
+    // Procena / list praćenja: po roku, najhitniji (koji najviše kasni) prvi
+    if (isStepFilter(listFilter)) return search(withStep(listFilter)).sort((a, b) => dueOf(a, listFilter)!.localeCompare(dueOf(b, listFilter)!));
+    const base = listFilter === "discharged" ? discharged : listFilter === "new" ? newcomers : active;
     // Po broju dosijea od manjeg ka većem; korisnici u pripremi (bez broja) na kraju
-    return byDossierNumber(filtered);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients`
-  }, [patients, listFilter, query]);
+    return byDossierNumber(search(base));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- liste se izvode iz `patients` i rokova
+  }, [patients, stepsBy, listFilter, query]);
 
   // Stanje dosijea po korisniku (napredak obrazaca) i faze prijema novih korisnika
   const overviewBy = useMemo(() => new Map((overview.data ?? []).map((r) => [r.patientId, r])), [overview.data]);
@@ -171,6 +176,8 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                 value={listFilter}
                 onChange={setListFilter}
                 items={[
+                  { value: "assessment", label: `Procena (${withStep("assessment").length})` },
+                  { value: "tracking", label: `List praćenja (${withStep("tracking").length})` },
                   { value: "active", label: `Na smeštaju (${active.length})` },
                   { value: "new", label: `Novi (${newcomers.length})` },
                   { value: "discharged", label: `Otpušteni (${discharged.length})` },
@@ -184,14 +191,14 @@ export default function SocialHome({ greeting, today }: { greeting: string; toda
                 <Skeleton className="h-12" />
               </div>
             ) : residents.length === 0 ? (
-              <EmptyState compact icon={<LuUsers />} title={query ? `Nema korisnika za „${query}”` : listFilter === "new" ? "Nema novih prijema u poslednjih 30 dana" : "Nema korisnika"} />
+              <EmptyState compact icon={<LuUsers />} title={query ? `Nema korisnika za „${query}”` : listFilter === "assessment" ? "Nikome ne predstoji procena" : listFilter === "tracking" ? "Nikome ne predstoji list praćenja" : listFilter === "new" ? "Nema novih prijema u poslednjih 30 dana" : "Nema korisnika"} />
             ) : (
               <ul className="max-h-[640px] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800" aria-label="Korisnici">
                 {residents.map((p, i) => {
                   const steps = stepsBy.get(p._id) ?? [];
                   const step = steps.find((d) => d.kind !== "tracking");
                   // Naslov ispred prvog korisnika bez broja dosijea (samo kad ima i onih sa brojem)
-                  const preparingStart = listFilter !== "discharged" && !hasDossier(p) && i > 0 && hasDossier(residents[i - 1]!);
+                  const preparingStart = (listFilter === "active" || listFilter === "new") && !hasDossier(p) && i > 0 && hasDossier(residents[i - 1]!);
                   return (
                     <Fragment key={p._id}>
                     {preparingStart && (

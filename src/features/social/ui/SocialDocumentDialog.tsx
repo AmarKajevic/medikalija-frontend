@@ -44,6 +44,8 @@ interface Props {
   admissionDate?: string;
   /** Zaključen dokument se otvara odmah spreman za izmenu (dugme "Izmeni" u spisku) */
   startEditing?: boolean;
+  /** Prvi dan tekućeg boravka (posle ponovnog prijema) — raniji datum ide u "Raniji dokumenti" */
+  stayFrom?: string | null;
 }
 
 const plusMonths = (iso: string, months: number) => {
@@ -72,14 +74,15 @@ function toInput(type: DocType, doc: SocialDocument | null | undefined, admissio
       scale: Object.fromEntries(Object.entries(doc.scale ?? {}).map(([k, v]) => [k, { now: v?.now ?? null, expected: v?.expected ?? null }])),
     };
   }
-  const date = todayIso();
+  // Prijemna procena: predlog je datum prijema (socijalni radnik ga menja po potrebi)
+  const date = type === "intake" && admissionDate ? admissionDate.slice(0, 10) : todayIso();
   const next = DOC_TYPES[type].nextDate;
   return { date, sections: defaultSections(type, admissionDate), supportLevel: 0, participants: "", goals: [], nextReview: next ? plusMonths(date, next.months) : null, scale: {} };
 }
 
 // Stručni dokument socijalnog radnika — delovi su isti kao na obrascu doma, pa se tekst upisuje tačno
 // na svoje mesto u Word obrascu. Nacrt se menja; zaključen dokument je zapis (pregled i obrazac).
-export default function SocialDocumentDialog({ open, onClose, patientId, patientName, type, document: docProp, canWrite, admissionDate, startEditing = false }: Props) {
+export default function SocialDocumentDialog({ open, onClose, patientId, patientName, type, document: docProp, canWrite, admissionDate, startEditing = false, stayFrom }: Props) {
   // Trenutno stanje dokumenta (posle čuvanja ili "Izmene podataka" — bez ponovnog otvaranja)
   const [doc, setDoc] = useState(docProp);
   const formId = useId();
@@ -315,7 +318,12 @@ export default function SocialDocumentDialog({ open, onClose, patientId, patient
           <fieldset disabled={readOnly} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
               <Field label={type === "plan_review" ? "Datum ponovnog pregleda" : type === "plan" ? "Datum izrade plana" : "Datum"} htmlFor={`${id}-date`}>
-                <DateInput id={`${id}-date`} value={form.date} max={todayIso()} onChange={(v) => set({ date: v })} fromYear={2000} disabled={readOnly} />
+                <DateInput id={`${id}-date`} value={form.date} max={type === "intake" ? undefined : todayIso()} onChange={(v) => set({ date: v })} fromYear={2000} disabled={readOnly} />
+                {!readOnly && stayFrom && form.date && form.date < stayFrom && (
+                  <p role="alert" className="mt-1.5 text-xs text-warning-700 dark:text-warning-400">
+                    Korisnik je ponovo primljen {formatDay(stayFrom)}. Dokument sa ranijim datumom važi za raniji boravak: biće pod „Raniji dokumenti”, a ne u spisku obrazaca.
+                  </p>
+                )}
               </Field>
               <Field label="Učesnici" htmlFor={`${id}-participants`} hint="Korisnik, porodica / staratelj, voditelj slučaja CSR-a, zaposleni (ne štampa se).">
                 <Input id={`${id}-participants`} value={form.participants} onChange={(e) => set({ participants: e.target.value })} placeholder="npr. korisnik, sin, socijalni radnik, glavna sestra" />

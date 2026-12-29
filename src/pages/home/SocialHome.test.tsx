@@ -71,8 +71,20 @@ describe("SocialHome", () => {
     expect(await screen.findByRole("dialog", { name: "Upis u list praćenja" })).toBeInTheDocument();
   });
 
+  it("glavni filteri: procena i list praćenja — samo korisnici kojima to predstoji", async () => {
+    const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    expect(await screen.findByRole("tab", { name: "Procena (1)" })).toHaveAttribute("aria-selected", "true");
+    const list = await screen.findByRole("list", { name: "Korisnici" });
+    expect(within(list).getByText("Jovanović Milica")).toBeInTheDocument();
+    expect(within(list).queryByText("Korisnik Stari")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "List praćenja (1)" }));
+    expect(within(screen.getByRole("list", { name: "Korisnici" })).getByText("Jovanović Milica")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Korisnici" })).queryByText("Korisnik Stari")).not.toBeInTheDocument();
+  });
+
   it("lista korisnika: svi na smeštaju, pretraga, novi prijemi; dosije i karton jednim klikom", async () => {
     const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    await user.click(await screen.findByRole("tab", { name: /Na smeštaju/ }));
     const list = await screen.findByRole("list", { name: "Korisnici" });
     expect(within(list).getByText("Jovanović Milica")).toBeInTheDocument();
     expect(within(list).getByText("Korisnik Stari")).toBeInTheDocument();
@@ -115,7 +127,9 @@ describe("SocialHome", () => {
         };
       return { data: { deadlines: [], overview: [] } };
     });
-    renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    const { user } = renderWithProviders(<SocialHome greeting="Dobar dan" today="ponedeljak" />);
+    expect(await screen.findByText("Nikome ne predstoji procena")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Na smeštaju/ }));
     const list = await screen.findByRole("list", { name: "Korisnici" });
     await within(list).findByText("Deseti Ana");
     const text = list.textContent!;
