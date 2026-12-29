@@ -6,6 +6,7 @@ import Button from "@shared/ui/button/Button";
 import { Input, Select, Textarea } from "@shared/ui/form/controls";
 import DateInput from "@shared/ui/form/DateInput";
 import PayerSelect from "./PayerSelect";
+import InsuranceBasisSelect from "./InsuranceBasisSelect";
 import EducationSelect from "./EducationSelect";
 import { todayIso } from "@shared/lib/dateText";
 import {
@@ -212,7 +213,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Item label="11. Zdravstveno osiguranje-osnov:" htmlFor={f("insuranceBasis")}>
-            <Input {...text("insuranceBasis")} />
+            <InsuranceBasisSelect id={f("insuranceBasis")} value={profile.insuranceBasis} onChange={(insuranceBasis) => onProfile({ insuranceBasis })} />
           </Item>
           <Item label="LBO / broj zdravstvene kartice:" htmlFor={f("healthInsuranceNumber")}>
             <Input {...text("healthInsuranceNumber")} />

@@ -38,6 +38,7 @@ import {
 import SocialHealthFields from "./SocialHealthFields";
 import ContactPick from "./ContactPick";
 import PayerSelect from "./PayerSelect";
+import InsuranceBasisSelect from "./InsuranceBasisSelect";
 import EducationSelect from "./EducationSelect";
 
 /** Kartice unosa: "detailed" = prijem i ugovor (i odeljci kartona), "social" = socijalno-anamnestički podaci (DS-2) */
@@ -324,7 +325,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 </>
               )}
               <Field label="Zdravstveno osiguranje — osnov" htmlFor={f("insuranceBasis")}>
-                <Input {...text("insuranceBasis")} />
+                <InsuranceBasisSelect id={f("insuranceBasis")} value={profile.insuranceBasis} onChange={(insuranceBasis) => onProfile({ insuranceBasis })} />
               </Field>
               <Field label="Telefon korisnika" htmlFor={f("phone")}>
                 <Input {...text("phone")} inputMode="tel" />

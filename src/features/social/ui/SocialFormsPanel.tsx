@@ -12,7 +12,7 @@ import { notify } from "@shared/lib/notify";
 import { formatDay } from "@shared/lib/calendarDay";
 import { paths } from "@app/paths";
 import { DEADLINE_LABEL, deadlineState, DOC_TYPES, fetchMergeData, SocialDocument, useSocialDeadlines, useSocialDocuments, useSocialProfile } from "@features/social/dossier";
-import { admissionPackage, FORM_GROUPS, FormGroup, formsFor, SocialForm } from "@features/social/forms/catalog";
+import { admissionPackage, FORM_GROUPS, FormGroup, formForDoc, formsFor, SocialForm } from "@features/social/forms/catalog";
 import { fetchFormTemplate, fillForm, fillPackage, formFileName } from "@features/social/forms/fillForm";
 import { FormStatus, formStatus, missingFor } from "@features/social/forms/status";
 import { downloadBlob } from "@features/social/lib/wordTemplate";
@@ -75,7 +75,14 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
   const stayFrom = currentStayFrom(profile.data?.patient);
   // Poslednji dokument svake vrste (zaključen ima prednost), kao i za popunu obrasca
   const latestByType = useMemo(() => latestDocsByType(docs.data ?? [], stayFrom), [docs.data, stayFrom]);
-  const legacyDocs = (docs.data ?? []).filter((d) => DOC_TYPES[d.type].legacy);
+  // Raniji dokumenti: stari oblici (samo čitanje) i dokumenti sa datumom pre ponovnog prijema —
+  // ne važe za tekući boravak, ali se uvek vide (ništa ne sme da "nestane" sa spiska)
+  const legacyDocs = (docs.data ?? []).filter((d) => {
+    if (DOC_TYPES[d.type].legacy) return !withAdmission;
+    if (!stayFrom || d.date.slice(0, 10) >= stayFrom) return false;
+    const group = formForDoc(d.type)?.group;
+    return !groups || !group || groups.includes(group);
+  });
   const statusOf = (form: SocialForm) => formStatus(form, { data: merge.data, applicant, doc: form.docType ? (latestByType.get(form.docType) ?? null) : null, discharged });
   const profileLink = `${paths.patient(patientId)}?tab=social&social=profile`;
   // "Dopuni karton" otvara izmenu na kartici i polju prvog podatka koji fali
@@ -246,7 +253,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
           </section>
         ))
       )}
-      {legacyDocs.length > 0 && !withAdmission && (
+      {legacyDocs.length > 0 && (
         <section className="border-t border-gray-100 px-5 py-3 dark:border-gray-800 sm:px-6">
           <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Raniji dokumenti</h4>
           <ul className="space-y-1">
@@ -258,6 +265,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
                   className="text-sm text-brand-600 hover:underline dark:text-brand-400"
                 >
                   {DOC_TYPES[d.type].label} · {formatDay(d.date)}
+                  {!DOC_TYPES[d.type].legacy && " (pre ponovnog prijema)"}
                 </button>
               </li>
             ))}
@@ -276,6 +284,7 @@ export default function SocialFormsPanel({ patientId, patientName, canWrite, act
           startEditing={!!editing.edit}
           canWrite={canWrite}
           admissionDate={profile.data?.patient?.admissionDate}
+          stayFrom={stayFrom}
         />
       )}
       {canWrite && (
