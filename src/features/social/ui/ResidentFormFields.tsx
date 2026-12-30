@@ -123,7 +123,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
   // Ko je obveznik kad je izabrano "isti kao podnosilac" (za objašnjenje ispod izbora)
   const applicantIsObligor = profile.applicant.kind && !applicantIsSelf(profile.applicant.kind);
   const setContract = (patch: Partial<SocialProfileInput["contract"]>) => onProfile({ contract: { ...profile.contract, ...patch } });
-  const person = { name: "name", relation: "relation", address: "address", phone: "phone", email: "email" } as const;
+  const person = { name: "name", relation: "relation", address: "address", phone: "phone", email: "email", jmbg: "jmbg", idCardNumber: "idCardNumber" } as const;
   if (mode === "social") return <SocialHealthFields basics={basics} onBasics={onBasics} profile={profile} onProfile={onProfile} errors={errors} admission={admission} />;
 
   return (
@@ -371,7 +371,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
             )}
             </>
             )}
-            <p className="text-xs text-gray-500 dark:text-gray-400">Osoba od poverenja (čl. 10a) — korisnik je sam bira za procenu, plan i ugovor, i može da je promeni.</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">Ovlasceno lice od strane doma  (čl. 10a) — korisnik je sam bira za procenu, plan i ugovor, i može da je promeni.</p>
             <div className="grid gap-4 sm:grid-cols-3">
               <ContactPick
                 role="osoba od poverenja"
@@ -538,7 +538,7 @@ export default function ResidentFormFields({ mode, basics, onBasics, profile, on
                 role="poverenik"
                 contacts={profile.contacts}
                 current={profile.trustee.name}
-                onPick={(c) => onProfile({ trustee: fillFromContact(profile.trustee, c, { name: "name", address: "address", phone: "phone" }) })}
+                onPick={(c) => onProfile({ trustee: fillFromContact(profile.trustee, c, { name: "name", address: "address", phone: "phone", idCardNumber: "idCardNumber" }) })}
               />
               <Field label="Poverenik" htmlFor={f("tr-name")}>
                 <Input id={f("tr-name")} value={profile.trustee.name} onChange={(e) => onProfile({ trustee: { ...profile.trustee, name: e.target.value } })} />

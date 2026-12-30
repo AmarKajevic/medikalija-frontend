@@ -59,8 +59,12 @@ export async function fillFormBuffer(form: SocialForm, template: ArrayBuffer, da
       get(ctxScope: Record<string, unknown> | undefined, context?: { meta?: { part?: { module?: string } } }) {
         const value = key === "." ? ctxScope : ctxScope?.[key];
         if (context?.meta?.part?.module === "loop") {
-          // Prazna linija opisnog dela ostaje dok tekst zauzima manje redova od nje
-          if (row) return lineCount(typeof value === "string" ? script(value) : "", Number(row[3])) < Number(row[2]);
+          // Prazna linija opisnog dela ostaje dok tekst zauzima manje redova od nje; obrazac sa
+          // trimAnswerLines ima linije samo za neupisan odgovor (upisan stoji čist, bez linija ispod)
+          if (row) {
+            const text = typeof value === "string" ? script(value) : "";
+            return form.trimAnswerLines ? !text.trim() : lineCount(text, Number(row[3])) < Number(row[2]);
+          }
           // Uslov ili lista: nepostavljena oznaka je "netačno" (inače bi prazna linija bila "tačno")
           return value ?? false;
         }

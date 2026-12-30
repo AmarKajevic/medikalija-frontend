@@ -15,6 +15,9 @@ export interface SocialContact {
   phone2?: string;
   email: string;
   address: string;
+  /** JMBG i broj lične karte — upisuju se jednom (posetioci), pa se prenose u podnosioca/obveznika; stari zapisi ih nemaju */
+  jmbg?: string;
+  idCardNumber?: string;
   emergency: boolean;
   note: string;
 }

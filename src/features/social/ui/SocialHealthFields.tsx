@@ -11,6 +11,7 @@ import EducationSelect from "./EducationSelect";
 import { todayIso } from "@shared/lib/dateText";
 import {
   jmbgCheck,
+  isValidJmbg,
   jmbgInfo,
   LEGAL_CAPACITY_LABEL,
   needsGuardian,
@@ -42,8 +43,9 @@ const EMPTY_CONTACT: SocialContact = { name: "", relation: "", phone: "", phone2
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-      <h3 className="text-sm font-bold uppercase tracking-wide text-gray-900 underline underline-offset-4 dark:text-white/90">{title}</h3>
+      <h3 className="text-base font-bold uppercase tracking-wide text-gray-900 underline underline-offset-4 dark:text-white/90">{title}</h3>
       {children}
+      
     </section>
   );
 }
@@ -52,7 +54,9 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function Item({ label, htmlFor, hint, error, children }: { label: string; htmlFor?: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-800 dark:text-gray-200">
+      
+      {/* Pitanje iz obrasca: veća slova, da se lako čita i razlikuje od upisanog */}
+      <label htmlFor={htmlFor} className="block text-base font-semibold text-gray-900 dark:text-white/90">
         {label}
       </label>
       {children}
@@ -93,6 +97,16 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
   const setSpouse = (patch: Partial<SocialProfileInput["spouse"]>) => onProfile({ spouse: { ...profile.spouse, ...patch } });
   const setContact = (i: number, patch: Partial<SocialContact>) => onProfile({ contacts: profile.contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const emergency = profile.contacts.findIndex((c) => c.emergency);
+  /** JMBG / lična karta posetioca: ako je to lice već podnosilac ili obveznik (u "Prijem i ugovor"), tamo se odmah ažurira */
+  const setContactId = (i: number, patch: Pick<SocialContact, "jmbg"> | Pick<SocialContact, "idCardNumber">) => {
+    const name = profile.contacts[i]?.name.trim().toLocaleLowerCase("sr");
+    const same = (n: string) => !!name && n.trim().toLocaleLowerCase("sr") === name;
+    onProfile({
+      contacts: profile.contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)),
+      ...(same(profile.applicant.name) && { applicant: { ...profile.applicant, ...patch } }),
+      ...(same(profile.obligor.name) && { obligor: { ...profile.obligor, ...patch } }),
+    });
+  };
 
   const jmbg = jmbgCheck(profile.jmbg, basics.dateOfBirth);
   const onJmbg = (value: string) => {
@@ -231,7 +245,7 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
           </Item>
         </div>
 
-        <Item label="PREZIME I IME SRODNIKA I DRUGIH LICA KOJA ĆE KORISNIKA POSEĆIVATI:">
+        <Item label="PREZIME I IME SRODNIKA I DRUGIH LICA KOJA ĆE KORISNIKA POSEĆIVATI:" hint="JMBG i broj lične karte upišite ovde jednom — u „Prijem i ugovor“ se prenose klikom na ime lica (podnosilac, obveznik).">
           <div className="space-y-2">
             {profile.contacts.map((c, i) => (
               // Jedno lice: ko je (ime, srodstvo, adresa), pa kako se dobija (telefoni, e-pošta)
@@ -245,6 +259,17 @@ export default function SocialHealthFields({ basics, onBasics, profile, onProfil
                   <Input className="sm:col-span-3" value={c.address} onChange={(e) => setContact(i, { address: e.target.value })} placeholder="Adresa" aria-label={`Posetilac ${i + 1} — adresa`} />
                   <Input className="sm:col-span-2" value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — telefon`} />
                   <Input className="sm:col-span-2" value={c.phone2 ?? ""} onChange={(e) => setContact(i, { phone2: e.target.value })} placeholder="Drugi telefon" inputMode="tel" aria-label={`Posetilac ${i + 1} — drugi telefon`} />
+                  <Input
+                    className="sm:col-span-3"
+                    value={c.jmbg ?? ""}
+                    onChange={(e) => setContactId(i, { jmbg: e.target.value.replace(/\D/g, "").slice(0, 13) })}
+                    placeholder="JMBG"
+                    inputMode="numeric"
+                    invalid={!!c.jmbg && c.jmbg.length === 13 && !isValidJmbg(c.jmbg)}
+                    title={c.jmbg && c.jmbg.length === 13 && !isValidJmbg(c.jmbg) ? "JMBG nije ispravan — proverite cifre." : undefined}
+                    aria-label={`Posetilac ${i + 1} — JMBG`}
+                  />
+                  <Input className="sm:col-span-3" value={c.idCardNumber ?? ""} onChange={(e) => setContactId(i, { idCardNumber: e.target.value })} placeholder="Broj lične karte" aria-label={`Posetilac ${i + 1} — broj lične karte`} />
                   <Input className="sm:col-span-2" type="email" value={c.email ?? ""} onChange={(e) => setContact(i, { email: e.target.value })} placeholder="E-pošta" inputMode="email" aria-label={`Posetilac ${i + 1} — e-pošta`} />
                 </div>
                 <Button

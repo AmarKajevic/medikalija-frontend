@@ -39,6 +39,8 @@ export interface SocialForm {
   choices?: Array<{ flags: string[]; label: string }>;
   /** Kada obrazac važi: uvek, posle otpusta ili samo u slučaju smrti */
   when?: "discharged" | "death";
+  /** Upisan odgovor bez praznih linija ispod (linije ostaju samo za neupisan odgovor, za ručni upis) */
+  trimAnswerLines?: boolean;
   /** Šta se dopisuje rukom posle štampe (prikazuje se kao napomena) */
   byHand?: string;
   /** Kartica kartona na kojoj se dopunjuju podaci ("Dopuni karton") */
@@ -79,7 +81,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     requires: [["datum_zahteva", "datum zahteva"], ["datum_rodjenja", "datum rođenja"], ["adresa", "adresa korisnika"], ["placa_smestaj_tekst", "ko snosi troškove"], ...APPLICANT],
     byHand: "potpis podnosioca",
   },
-  { id: "f20-prijemna-procena", number: "2", title: "Prijemna procena", group: "admission", script: "cyrillic", source: "document", docType: "intake", requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
+  { id: "f20-prijemna-procena", number: "2", title: "Prijemna procena", group: "admission", script: "cyrillic", source: "document", docType: "intake", trimAnswerLines: true, requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
   {
     id: "f30-odluka-o-smestaju",
     number: "3",
@@ -184,7 +186,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     requires: [["broj_dosijea", "broj dosijea"]],
     byHand: "potpis stručnog radnika uz svaku aktivnost",
   },
-  { id: "f100-procena", number: "10", title: "Procena", group: "professional", script: "cyrillic", source: "document", docType: "assessment", requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
+  { id: "f100-procena", number: "10", title: "Procena", group: "professional", script: "cyrillic", source: "document", docType: "assessment", trimAnswerLines: true, requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
   { id: "f110-stepen-podrske", number: "11", title: "Određivanje stepena potrebne podrške", group: "professional", script: "cyrillic", source: "document", docType: "support_scale", requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY] },
   {
     id: "f120-individualni-plan",
@@ -194,6 +196,7 @@ export const SOCIAL_FORMS: SocialForm[] = [
     script: "cyrillic",
     source: "document",
     docType: "plan",
+    trimAnswerLines: true,
     requires: [["ime_roditelja", "ime oca ili majke"], ...IDENTITY, ["stepen", "stepen podrške (zaključen obrazac 11)"]],
   },
   {

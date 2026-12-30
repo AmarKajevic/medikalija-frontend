@@ -122,7 +122,7 @@ export default function SocialProfileDialog({ open, onClose, patient, profile, i
       <Dialog
         open={open}
         onClose={requestClose}
-        size={section ? "xl" : "2xl"}
+        size={section ? "2xl" : "3xl"}
         title={section ? `Izmena: ${section.title}` : "Podaci korisnika"}
         description="Uneto ovde koristi se svuda: u kartonu, listi korisnika, procenama i Word šablonima. Možete sačuvati i delimično popunjeno."
         footer={
