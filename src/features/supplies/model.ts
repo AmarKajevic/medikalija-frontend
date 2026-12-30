@@ -82,11 +82,14 @@ export interface SupplyEntry {
   /** Kada je korisnik prestao da koristi mesečnu uslugu (null = u toku) */
   endDate?: string | null;
   createdBy: (Person & { role?: string }) | string;
+  /** Opcija (paket ili varijanta dodatne fizikalne); null = upisano kao "N puta nedeljno" */
+  option?: string | null;
 }
 
 export type FactEntry = Pick<SupplyEntry, "_id" | "kind" | "name" | "amount" | "unitPriceRSD" | "provider" | "providerName" | "date" | "status" | "recurring" | "endDate"> & {
   /** Paket (id opcije) */
   option?: string | null;
+  note?: string;
 };
 
 export interface PatientFacts {
@@ -203,6 +206,16 @@ export function useDeleteSupplyEntry() {
   return useMutation({
     mutationFn: async (e: SupplyEntry) => (await api.delete(`/api/supplies/entries/${e._id}`)).data as { message: string },
     onSuccess: (_d, e) => refresh(patientIdOf(e)),
+  });
+}
+
+/** Izmena dodatne fizikalne terapije: opcija ili koliko puta nedeljno, datum i napomena */
+export function useUpdatePhysioEntry() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ entry, ...body }: { entry: SupplyEntry; optionId: string; timesPerWeek?: number; date: string; note: string }) =>
+      (await api.put(`/api/supplies/entries/${entry._id}`, body)).data as { message: string },
+    onSuccess: (_d, { entry }) => refresh(patientIdOf(entry)),
   });
 }
 

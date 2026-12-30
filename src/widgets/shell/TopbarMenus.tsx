@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { LuBell, LuCheckCheck, LuKeyRound, LuLaptop, LuLogOut, LuMonitor, LuMoon, LuSun } from "react-icons/lu";
+import toast from "react-hot-toast";
+import { LuBell, LuCheckCheck, LuKeyRound, LuLaptop, LuLogOut, LuMonitor, LuMoon, LuSun, LuVolume2, LuVolumeX } from "react-icons/lu";
 import ChangePasswordDialog from "@features/auth/ui/ChangePasswordDialog";
 import SessionsDialog from "@features/auth/ui/SessionsDialog";
 import { useAuth } from "@app/providers/AuthContext";
@@ -9,7 +10,10 @@ import { isManager, paths } from "@app/paths";
 import Avatar from "@shared/ui/avatar/Avatar";
 import ScriptSwitch from "@shared/ui/ScriptSwitch";
 import { roleLabel } from "@shared/lib/format";
-import { relativeTime, useMarkAllNotificationsRead, useNotifications } from "@features/notifications/hooks";
+import { AppNotification, groupNotifications, useMarkAllNotificationsRead, useMarkNotificationRead, useNotificationAlerts, useNotifications } from "@features/notifications/hooks";
+import { isNotificationSoundOn, playNotificationSound, setNotificationSoundOn, unlockNotificationSound } from "@features/notifications/sound";
+import NotificationItem from "@features/notifications/ui/NotificationItem";
+import { notificationTarget } from "@features/notifications/target";
 
 function Popover({ trigger, children, width = "w-80" }: { trigger: (toggle: () => void, open: boolean) => ReactNode; children: (close: () => void) => ReactNode; width?: string }) {
   const [open, setOpen] = useState(false);
@@ -42,17 +46,56 @@ const iconButton =
 
 export function NotificationsMenu() {
   const { user } = useAuth();
-  const { data = [] } = useNotifications();
+  const navigate = useNavigate();
+  const { data } = useNotifications();
+  const list = data ?? [];
   const markAll = useMarkAllNotificationsRead();
-  const unread = data.filter((n) => !n.isRead).length;
+  const markOne = useMarkNotificationRead();
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [soundOn, setSoundOn] = useState(isNotificationSoundOn);
+  const unread = list.filter((n) => !n.isRead).length;
+
+  // Klik na obaveštenje: pročitano + otvara korisnika ili oblast na koju se odnosi
+  const open = (n: AppNotification, close?: () => void) => {
+    if (!n.isRead) markOne.mutate(n._id);
+    const to = notificationTarget(n);
+    close?.();
+    if (to) navigate(to);
+  };
+
+  // Novo obaveštenje: zvuk i kratka poruka dole (kao na društvenim mrežama)
+  useEffect(unlockNotificationSound, []);
+  useNotificationAlerts(data, (n) =>
+    toast((t) => (
+      <button type="button" className="flex items-start gap-2 text-left text-sm" onClick={() => { toast.dismiss(t.id); open(n); }}>
+        <LuBell className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
+        <span>{n.message}</span>
+      </button>
+    ), { duration: 7000, position: "bottom-left" })
+  );
+
+  const shown = filter === "unread" ? list.filter((n) => !n.isRead) : list;
+  const { recent, earlier } = groupNotifications(shown);
+  const toggleSound = () => {
+    setNotificationSoundOn(!soundOn);
+    setSoundOn(!soundOn);
+    if (!soundOn) playNotificationSound();
+  };
 
   return (
     <Popover
-      trigger={(toggle) => (
-        <button type="button" onClick={toggle} className={iconButton} aria-label={`Obaveštenja${unread ? ` (${unread} nepročitanih)` : ""}`}>
+      width="w-[380px]"
+      trigger={(toggle, isOpen) => (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={isOpen}
+          className={`${iconButton} ${isOpen ? "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400" : ""}`}
+          aria-label={`Obaveštenja${unread ? ` (${unread} nepročitanih)` : ""}`}
+        >
           <LuBell className="h-[18px] w-[18px]" />
           {unread > 0 && (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-error-500 px-1 text-[10px] font-semibold text-white">
+            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-error-500 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-gray-900">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -60,41 +103,74 @@ export function NotificationsMenu() {
       )}
     >
       {(close) => (
-        <>
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-            <p className="text-sm font-semibold text-gray-900 dark:text-white">Obaveštenja</p>
+        <div className="flex max-h-[min(640px,calc(100vh-6rem))] flex-col">
+          <div className="flex items-center justify-between px-4 pb-2 pt-3">
+            <p className="text-lg font-bold text-gray-900 dark:text-white">Obaveštenja</p>
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-pressed={soundOn}
+              aria-label={soundOn ? "Isključi zvuk obaveštenja" : "Uključi zvuk obaveštenja"}
+              title={soundOn ? "Zvuk je uključen" : "Zvuk je isključen"}
+              className={iconButton}
+            >
+              {soundOn ? <LuVolume2 className="h-4 w-4" /> : <LuVolumeX className="h-4 w-4" />}
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 px-4 pb-2">
+            <div className="flex gap-1.5" role="group" aria-label="Prikaz obaveštenja">
+              {(["all", "unread"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={filter === f}
+                  onClick={() => setFilter(f)}
+                  className={`rounded-full px-3 py-1 text-sm font-medium transition ${
+                    filter === f ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                  }`}
+                >
+                  {f === "all" ? "Sva" : `Nepročitana${unread ? ` (${unread})` : ""}`}
+                </button>
+              ))}
+            </div>
             {unread > 0 && (
-              <button
-                type="button"
-                onClick={() => markAll.mutate()}
-                className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
-              >
+              <button type="button" onClick={() => markAll.mutate()} className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400">
                 <LuCheckCheck className="h-3.5 w-3.5" /> Označi sve kao pročitano
               </button>
             )}
           </div>
-          <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800">
-            {data.length === 0 && <li className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">Nema obaveštenja.</li>}
-            {data.slice(0, 8).map((n) => (
-              <li key={n._id} className="flex gap-3 px-4 py-3">
-                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.isRead ? "bg-transparent" : "bg-brand-500"}`} />
-                <div className="min-w-0">
-                  <p className={`text-sm ${n.isRead ? "text-gray-600 dark:text-gray-400" : "text-gray-900 dark:text-white"}`}>{n.message}</p>
-                  <p className="mt-0.5 text-xs text-gray-400">{relativeTime(n.createdAt)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            {shown.length === 0 && (
+              <p className="px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400">{filter === "unread" ? "Sve je pročitano." : "Nema obaveštenja."}</p>
+            )}
+            {[
+              { label: "Novo", items: recent },
+              { label: "Ranije", items: earlier },
+            ]
+              .filter((g) => g.items.length > 0)
+              .map((g) => (
+                <section key={g.label} aria-label={g.label}>
+                  <p className="px-2 pb-1 pt-2 text-sm font-semibold text-gray-900 dark:text-white">{g.label}</p>
+                  <ul className="space-y-0.5">
+                    {g.items.map((n) => (
+                      <li key={n._id}>
+                        <NotificationItem compact n={n} onOpen={(x) => open(x, close)} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+          </div>
           {isManager(user?.role) && (
             <Link
               to={paths.notifications}
               onClick={close}
-              className="block border-t border-gray-100 px-4 py-2.5 text-center text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+              className="block border-t border-gray-100 px-4 py-2.5 text-center text-sm font-medium text-brand-600 hover:bg-gray-50 dark:border-gray-800 dark:text-brand-400 dark:hover:bg-white/[0.03]"
             >
-              Sva obaveštenja
+              Prikaži sva obaveštenja
             </Link>
           )}
-        </>
+        </div>
       )}
     </Popover>
   );

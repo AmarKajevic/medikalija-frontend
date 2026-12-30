@@ -28,7 +28,17 @@ export default function ReservePage() {
   const patientsInReserve = [...new Set(reserve.filter((r) => r.patient).map((r) => r.patient!))];
 
   const columns: Column<ReserveItem>[] = [
-    { id: "name", header: "Lek", sortValue: (r) => r.name, cell: (r) => <span className="font-medium text-gray-900 dark:text-white">{r.name}</span> },
+    {
+      id: "name",
+      header: "Stavka",
+      sortValue: (r) => r.name,
+      cell: (r) => (
+        <span className="font-medium text-gray-900 dark:text-white">
+          {r.name}
+          {r.kind === "article" && <span className="ml-2 text-xs font-normal text-gray-500">potrošni materijal</span>}
+        </span>
+      ),
+    },
     { id: "amount", header: "Količina", align: "right", sortValue: (r) => r.amount, cell: (r) => <span className="tabular-nums">{formatQty(r.amount)} kom.</span> },
     {
       id: "source",
@@ -79,7 +89,7 @@ export default function ReservePage() {
     <>
       <PageHeader
         title="Rezerva lekova"
-        description="Lekovi skinuti sa stanja (npr. posle otpusta ili isteka terapije) koji se mogu vratiti pacijentu ili domu."
+        description="Lekovi i potrošni materijal skinuti sa stanja (npr. posle otpusta ili isteka terapije) koji se mogu vratiti pacijentu ili domu."
       />
 
       {isError ? (

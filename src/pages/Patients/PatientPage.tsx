@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchNonStandardPeriods } from "@features/specification/api/specificationApi";
+import { specKeys } from "@features/specification/lib/queries";
 import { useParams, useSearchParams } from "react-router";
 import { LuClipboardCheck } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
@@ -44,7 +47,8 @@ const TAB_LABELS: Record<TabKey, string> = { overview: "Pregled", care: "Nega", 
 
 /** Kartice profila po ulozi; prva je podrazumevana */
 function tabsFor(role?: string): TabKey[] {
-  if (isManager(role)) return ["overview", "care", "stock", "medical", "social", "physio"];
+  // Fizikalna terapija za upravu: kartica u "Osnovno o korisniku" i dugme u traci "Dodaj za korisnika"
+  if (isManager(role)) return ["overview", "care", "stock", "medical", "social"];
   if (role === "physiotherapist") return ["physio"];
   if (role === "doctor") return ["medical", "care", "social"];
   if (role === "social-worker") return ["social"];
@@ -104,6 +108,8 @@ export default function PatientPage() {
   // Na profilu se prikazuje period specifikacije (u njemu se radi), ne smeštaj za period koji ide unapred.
   // Bez perioda specifikacije (npr. prvi period posle prijema) prikazuje se aktivan period.
   const billingPeriod = useBillingPeriodSpecification(manager ? patientId : "");
+  // Vanstandardni periodi: najnoviji se prikazuje uz aktivnu specifikaciju
+  const nonStandard = useQuery({ queryKey: specKeys.nonStandard(patientId), queryFn: () => fetchNonStandardPeriods(patientId), enabled: manager && !!patientId });
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [quick, setQuick] = useState<QuickDialog>(null);
   const dock = useSpecificationDock();
@@ -174,8 +180,10 @@ export default function PatientPage() {
           <div className="grid items-start gap-6 xl:grid-cols-[1fr_380px]">
             <SpecificationSummaryCard
               specification={specification.data ? (billingPeriod.data ?? specification.data) : specification.data}
+              nonStandard={nonStandard.data?.[0] ?? null}
               isLoading={specification.isLoading || billingPeriod.isLoading}
               onOpen={openSpecification}
+              onOpenNonStandard={openNonStandard}
             />
             <div className="min-w-0 space-y-6">
               <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
@@ -202,8 +210,8 @@ export default function PatientPage() {
         <div className="grid items-start gap-6 xl:grid-cols-[1fr_380px]">
           <div className="min-w-0 space-y-6">
             <PatientReports patientId={patient._id} canWrite={role === "doctor" || role === "admin"} />
-            {/* Izveštaji fizioterapeuta: doktor i sestre ih čitaju uz lekarske */}
-            <PhysioReportsList patientId={patient._id} canWrite={false} />
+            {/* Izveštaji fizioterapeuta: doktor i sestre ih čitaju uz lekarske; admin ih i piše (nema više posebne kartice) */}
+            <PhysioReportsList patientId={patient._id} canWrite={role === "admin" && !patient.dischargeDate} />
           </div>
           <PatientAppointments patientId={patient._id} canEdit={canSchedule} />
         </div>

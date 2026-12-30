@@ -8,6 +8,8 @@ export interface ReserveItem {
   name: string;
   amount: number;
   source: "home" | "family";
+  /** Lek (podrazumevano, i stari zapisi) ili potrošni materijal */
+  kind?: "medicine" | "article";
   patient?: string;
   pricePerUnit?: number;
   createdAt: string;
@@ -27,6 +29,8 @@ const useRefreshReserve = () => {
     qc.invalidateQueries({ queryKey: ["medicines"] });
     qc.invalidateQueries({ queryKey: ["familyStockMedicines"] });
     qc.invalidateQueries({ queryKey: ["patientStock"] });
+    qc.invalidateQueries({ queryKey: ["patientStockArticles"] });
+    qc.invalidateQueries({ queryKey: ["articles"] });
   };
 };
 

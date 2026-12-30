@@ -6,6 +6,8 @@ import Button from "@shared/ui/button/Button";
 import DateInput from "@shared/ui/form/DateInput";
 import SearchSelect from "@shared/ui/combobox/SearchSelect";
 import { notify } from "@shared/lib/notify";
+import { useAuth } from "@app/providers/AuthContext";
+import { isManager } from "@app/paths";
 import { todayIso } from "@shared/lib/dateText";
 import { usePatients } from "@features/patients/hooks/usePatients";
 import { useCreateEntries, type PhysioKind } from "@features/nurse-entries/model";
@@ -29,6 +31,8 @@ function performedAtIso(date: string, time: string): string | undefined {
 // Redosled polja: vrsta (redovna/vanredna), pacijent, napomena, terapija, vreme.
 export default function PhysioEntryForm({ patientId: fixedPatient, onSaved }: { patientId?: string; /** Posle uspešnog unosa (npr. zatvaranje prozora) */ onSaved?: () => void }) {
   const ids = { patient: useId(), note: useId(), date: useId(), time: useId() };
+  // Uprava: vanredna odmah ide u specifikaciju (cena iz cenovnika), bez odobravanja
+  const manager = isManager(useAuth().user?.role);
   const { data: patientsData, isLoading: patientsLoading } = usePatients();
   const [patientId, setPatientId] = useState(fixedPatient ?? "");
   const [kind, setKind] = useState<PhysioKind | "">("");
@@ -58,8 +62,12 @@ export default function PhysioEntryForm({ patientId: fixedPatient, onSaved }: { 
     if (customTime && !performedAt) return notify.error("Unesite ispravan datum i vreme.");
     if (performedAt && new Date(performedAt).getTime() > Date.now() + 60_000) return notify.error("Vreme ne može biti u budućnosti.");
     create.mutate([{ type: "physio", physioKind: kind, extra, note: note.trim() || undefined, performedAt }], {
-      onSuccess: () => {
-        notify.success(extra ? "Vanredna terapija je poslata upravi na odobrenje." : "Terapija je zabeležena.");
+      onSuccess: (r) => {
+        if (manager && extra) {
+          // Server javlja ako nije naplaćeno (npr. nema cene u cenovniku) — tada ostaje na odobrenju
+          if (r.message.startsWith("Sačuvano, ali")) notify.error(r.message);
+          else notify.success("Vanredna terapija je dodata u specifikaciju.");
+        } else notify.success(extra ? "Vanredna terapija je poslata upravi na odobrenje." : "Terapija je zabeležena.");
         setKind("");
         setExtra(false);
         setNote("");
@@ -78,7 +86,7 @@ export default function PhysioEntryForm({ patientId: fixedPatient, onSaved }: { 
         <div className="grid grid-cols-2 gap-2">
           {[
             { value: false, title: "Redovna", hint: "Ne naplaćuje se" },
-            { value: true, title: "Vanredna", hint: "Naplaćuje se — odobrava uprava" },
+            { value: true, title: "Vanredna", hint: manager ? "Naplaćuje se — odmah u specifikaciju" : "Naplaćuje se — odobrava uprava" },
           ].map((o) => (
             <button
               key={o.title}
@@ -141,7 +149,7 @@ export default function PhysioEntryForm({ patientId: fixedPatient, onSaved }: { 
       )}
 
       <Button type="submit" className="w-full" loading={create.isPending} disabled={!kind || (!fixedPatient && !patientId)}>
-        {extra ? "Pošalji na odobrenje" : "Zabeleži terapiju"}
+        {extra ? (manager ? "Dodaj u specifikaciju" : "Pošalji na odobrenje") : "Zabeleži terapiju"}
       </Button>
     </form>
   );

@@ -23,8 +23,11 @@ import {
   FamilyMedicineRow,
   useAddFamilyStock,
   useFamilyMedicines,
+  useMoveArticleToReserve,
   useMoveToReserve,
+  useRemoveFamilyArticle,
   useRemoveFamilyMedicine,
+  useSetFamilyArticle,
   useSetFamilyMedicine,
 } from "@features/inventory/familyStock";
 import { useReserve } from "@features/inventory/reserve";
@@ -128,21 +131,7 @@ export function FamilyMedicinesList({ patientId, manager }: { patientId: string;
           <li key={r._id} className="flex flex-wrap items-center gap-3 py-3">
             <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.medicine?.name}</span>
             <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.quantity)} kom.</span>
-            <div className="flex gap-1">
-              <Button variant="ghost" size="xs" startIcon={<LuArchive className="h-3.5 w-3.5" />} onClick={() => open("reserve", r)}>
-                U rezervu
-              </Button>
-              {manager && (
-                <>
-                  <Button variant="ghost" size="xs" aria-label="Ispravi količinu" onClick={() => open("edit", r)}>
-                    <LuPencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button variant="dangerSoft" size="xs" aria-label="Ukloni" onClick={() => open("remove", r)}>
-                    <LuTrash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </>
-              )}
-            </div>
+            {manager && <RowActions name={r.medicine?.name ?? ""} onReserve={() => open("reserve", r)} onEdit={() => open("edit", r)} onRemove={() => open("remove", r)} />}
           </li>
         ))}
       </ul>
@@ -190,20 +179,95 @@ export function FamilyMedicinesList({ patientId, manager }: { patientId: string;
   );
 }
 
-export function FamilyArticlesList({ patientId }: { patientId: string }) {
+/** Akcije jedne stavke porodičnog stanja (uprava): u rezervu, izmeni količinu, obriši */
+function RowActions({ name, onReserve, onEdit, onRemove }: { name: string; onReserve: () => void; onEdit: () => void; onRemove: () => void }) {
+  return (
+    <div className="flex gap-1">
+      <Button variant="ghost" size="xs" startIcon={<LuArchive className="h-3.5 w-3.5" />} onClick={onReserve} aria-label={`U rezervu: ${name}`}>
+        U rezervu
+      </Button>
+      <Button variant="ghost" size="xs" startIcon={<LuPencil className="h-3.5 w-3.5" />} onClick={onEdit} aria-label={`Izmeni količinu: ${name}`}>
+        Izmeni
+      </Button>
+      <Button variant="dangerSoft" size="xs" startIcon={<LuTrash2 className="h-3.5 w-3.5" />} onClick={onRemove} aria-label={`Obriši: ${name}`}>
+        Obriši
+      </Button>
+    </div>
+  );
+}
+
+type ArticleRow = { _id: string; name: string; familyQuantity: number };
+
+export function FamilyArticlesList({ patientId, manager = false }: { patientId: string; manager?: boolean }) {
   const { data = [], isLoading } = useGetPatientStockArticles(patientId);
-  const rows = (data as Array<{ _id: string; name: string; familyQuantity: number }>).filter((r) => r.familyQuantity > 0);
+  const move = useMoveArticleToReserve();
+  const setQty = useSetFamilyArticle();
+  const remove = useRemoveFamilyArticle();
+  const [action, setAction] = useState<{ type: "reserve" | "edit" | "remove"; row: ArticleRow } | null>(null);
+  const [amount, setAmount] = useState("");
+  const rows = (data as ArticleRow[]).filter((r) => r.familyQuantity > 0);
+
+  const open = (type: "reserve" | "edit" | "remove", row: ArticleRow) => {
+    setAmount(type === "edit" ? String(row.familyQuantity) : "");
+    setAction({ type, row });
+  };
+  const close = () => setAction(null);
+  const done = (msg: string) => ({ onSuccess: () => { notify.success(msg); close(); }, onError: (e: unknown) => notify.error(e) });
+
   if (isLoading) return <Skeleton className="h-32" />;
   if (rows.length === 0) return <EmptyState compact icon={<LuPackageOpen />} title="Nema porodičnog potrošnog materijala" />;
   return (
-    <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-      {rows.map((r) => (
-        <li key={r._id} className="flex items-center gap-3 py-3">
-          <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.name}</span>
-          <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.familyQuantity)} kom.</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+        {rows.map((r) => (
+          <li key={r._id} className="flex flex-wrap items-center gap-3 py-3">
+            <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.name}</span>
+            <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.familyQuantity)} kom.</span>
+            {manager && <RowActions name={r.name} onReserve={() => open("reserve", r)} onEdit={() => open("edit", r)} onRemove={() => open("remove", r)} />}
+          </li>
+        ))}
+      </ul>
+
+      <Dialog
+        open={action?.type === "reserve" || action?.type === "edit"}
+        onClose={close}
+        size="sm"
+        title={action?.type === "reserve" ? `Prebaci u rezervu: ${action.row.name}` : `Ispravka stanja: ${action?.row.name}`}
+        description={action?.type === "reserve" ? `Dostupno ${formatQty(action.row.familyQuantity)} kom. Rezerva se može kasnije vratiti korisniku ili domu.` : "Unesite tačnu količinu posle provere."}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={close}>Otkaži</Button>
+            <Button
+              size="sm"
+              loading={move.isPending || setQty.isPending}
+              disabled={action?.type === "reserve" ? num(amount) <= 0 || num(amount) > (action?.row.familyQuantity ?? 0) : amount === ""}
+              onClick={() =>
+                action &&
+                (action.type === "reserve"
+                  ? move.mutate({ articleId: action.row._id, amount: num(amount), patientId }, done("Prebačeno u rezervu."))
+                  : setQty.mutate({ articleId: action.row._id, quantity: num(amount), patientId }, done("Količina je ispravljena.")))
+              }
+            >
+              {action?.type === "reserve" ? "Prebaci" : "Sačuvaj"}
+            </Button>
+          </>
+        }
+      >
+        <Field label="Količina" htmlFor="family-article-amount">
+          <Input id="family-article-amount" autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} trailing="kom." />
+        </Field>
+      </Dialog>
+
+      <ConfirmDialog
+        open={action?.type === "remove"}
+        onClose={close}
+        loading={remove.isPending}
+        onConfirm={() => action && remove.mutate({ articleId: action.row._id, patientId }, done("Uklonjeno sa porodičnog stanja."))}
+        title={`Ukloniti „${action?.row.name}“ sa porodičnog stanja?`}
+        description="Količina se briše, ne prebacuje se u rezervu niti na stanje doma."
+        confirmText="Ukloni"
+      />
+    </>
   );
 }
 
@@ -213,13 +277,15 @@ export function PatientReserveList({ patientId, patientName }: { patientId: stri
   const [action, setAction] = useState<ReserveAction>(null);
   const rows = data.filter((r) => r.patient === patientId && r.amount > 0);
   if (isLoading) return <Skeleton className="h-20" />;
-  if (rows.length === 0) return <EmptyState compact icon={<LuArchive />} title="Nema lekova u rezervi" description="Sa porodičnog stanja se prebacuju dugmetom „U rezervu”." />;
+  if (rows.length === 0) return <EmptyState compact icon={<LuArchive />} title="Ništa nije u rezervi" description="Lekovi i potrošni materijal sa porodičnog stanja prebacuju se dugmetom „U rezervu”." />;
   return (
     <>
       <ul className="divide-y divide-gray-100 dark:divide-gray-800">
         {rows.map((r) => (
           <li key={r._id} className="flex flex-wrap items-center gap-3 py-3">
-            <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.name}</span>
+            <span className="min-w-0 flex-1 break-words text-sm font-medium text-gray-900 dark:text-white">{r.name}
+              {r.kind === "article" && <span className="ml-2 text-xs font-normal text-gray-500">potrošni materijal</span>}
+            </span>
             <span className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{formatQty(r.amount)} kom.</span>
             <div className="flex gap-1">
               <Button variant="ghost" size="xs" startIcon={<LuUndo2 className="h-3.5 w-3.5" />} onClick={() => setAction({ type: "return", item: r })}>
@@ -272,7 +338,7 @@ export default function FamilyStockPanel({ patientId, patientName, manager, canA
           <CardHeader title="Trenutno porodično stanje" description="Troši se pre stanja doma i ne naplaćuje se." />
           <CardBody>
             <Tabs className="mb-2" value={tab} onChange={setTab} items={[{ value: "medicine", label: "Lekovi" }, { value: "article", label: "Potrošni materijal" }]} />
-            {tab === "medicine" ? <FamilyMedicinesList patientId={patientId} manager={manager} /> : <FamilyArticlesList patientId={patientId} />}
+            {tab === "medicine" ? <FamilyMedicinesList patientId={patientId} manager={manager} /> : <FamilyArticlesList patientId={patientId} manager={manager} />}
           </CardBody>
         </Card>
         {manager && (
@@ -285,7 +351,7 @@ export default function FamilyStockPanel({ patientId, patientName, manager, canA
                   {inReserve > 0 && <Badge size="sm" color="primary">{inReserve}</Badge>}
                 </span>
               }
-              description="Lekovi ovog korisnika skinuti sa stanja. Mogu mu se vratiti ili preći na stanje doma."
+              description="Lekovi i potrošni materijal ovog korisnika skinuti sa stanja. Mogu mu se vratiti ili preći na stanje doma."
             />
             <CardBody>
               <PatientReserveList patientId={patientId} patientName={patientName} />

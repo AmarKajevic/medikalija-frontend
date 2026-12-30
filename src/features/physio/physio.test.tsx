@@ -8,7 +8,8 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delet
 vi.mock("@shared/api/api", () => ({ api }));
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("@shared/lib/notify", () => ({ notify }));
-vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: { _id: "f1", name: "Fiz", lastName: "T", role: "physiotherapist" } }) }));
+const auth = vi.hoisted(() => ({ role: "physiotherapist" }));
+vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: { _id: "f1", name: "Fiz", lastName: "T", role: auth.role } }) }));
 
 import PhysioEntryForm from "./ui/PhysioEntryForm";
 import EntryReview from "@features/nurse-entries/ui/EntryReview";
@@ -18,6 +19,7 @@ beforeEach(() => {
   api.post.mockReset();
   notify.success.mockReset();
   notify.error.mockReset();
+  auth.role = "physiotherapist";
 });
 
 describe("PhysioEntryForm", () => {
@@ -59,6 +61,23 @@ describe("PhysioEntryForm", () => {
     await user.click(screen.getByLabelText(/Individualna aktivna/));
     await user.click(screen.getByRole("button", { name: "Zabeleži terapiju" }));
     expect(api.post).toHaveBeenCalledWith("/api/nurse-entries", expect.objectContaining({ entries: [expect.objectContaining({ physioKind: "active", extra: false })] }));
+  });
+
+  it("uprava: vanredna odmah ide u specifikaciju; bez cene u cenovniku javlja grešku", async () => {
+    auth.role = "admin";
+    api.post.mockResolvedValueOnce({ data: { message: "Sačuvano", entries: [] } });
+    const { user } = renderWithProviders(<PhysioEntryForm patientId="p1" />);
+    await user.click(screen.getByLabelText(/Grupna fizikalna terapija/));
+    await user.click(screen.getByRole("button", { name: /Vanredna/ }));
+    expect(screen.getByText(/odmah u specifikaciju/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dodaj u specifikaciju" }));
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Vanredna terapija je dodata u specifikaciju."));
+
+    api.post.mockResolvedValueOnce({ data: { message: "Sačuvano, ali 1 nije naplaćeno: nema cene", entries: [] } });
+    await user.click(screen.getByLabelText(/Grupna fizikalna terapija/));
+    await user.click(screen.getByRole("button", { name: /Vanredna/ }));
+    await user.click(screen.getByRole("button", { name: "Dodaj u specifikaciju" }));
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith("Sačuvano, ali 1 nije naplaćeno: nema cene"));
   });
 });
 
