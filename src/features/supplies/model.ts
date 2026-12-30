@@ -98,6 +98,8 @@ export interface PatientFacts {
   laundry: FactEntry[];
   hygiene: FactEntry[];
   physio: FactEntry[];
+  /** Urađene fizikalne terapije (redovne i vanredne), najnovije prve */
+  physioDone?: Array<{ _id: string; name: string; extra: boolean; performedAt: string; status: "pending" | "processing" | "accepted" | "rejected" | "logged"; chargedPrice: number }>;
   canManage: boolean;
 }
 

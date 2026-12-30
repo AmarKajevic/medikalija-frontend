@@ -22,6 +22,45 @@ const textOf = async (buf: ArrayBuffer) => {
 
 const data = (fields: Record<string, string>, flags: Record<string, boolean> = {}, lists: MergeData["lists"] = {}): MergeData => ({ fields, flags, lists });
 
+describe("prijemna procena (izgled)", () => {
+  const xmlOf = (buf: ArrayBuffer) => new PizZip(buf).file("word/document.xml")!.asText();
+  const form = () => formById("f20-prijemna-procena")!;
+  /** Prazni redovi opisnog dela (pasus od samih crtica, ~90+) */
+  const emptyRows = (xml: string) => (xml.match(/<w:p[ >].*?<\/w:p>/gs) ?? []).map((p) => p.replace(/<[^>]+>/g, "")).filter((t) => /^_{60,}$/.test(t.trim())).length;
+
+  it("upisan odgovor nema praznih linija ispod i nije podvučen; pitanja su podebljana", async () => {
+    const filled = await fillForm(form(), template("f20-prijemna-procena"), data({ pp_attitude: "Korisnik želi smeštaj.", pp_eligibility: "Podoban.", pp_abilities: "Samostalan.", pp_capacity: "Dom ima kapacitet.", pp_priority: "Odmah.", pp_datum: "05.12.2026." }));
+    const xml = xmlOf(filled);
+    expect(emptyRows(xml)).toBe(0); // nijedna ostavljena linija ispod odgovora
+    expect(xml.replace(/<[^>]+>/g, "")).toContain("Корисник жели смештај.");
+    const answerRun = xml.match(/<w:r>(?:(?!<w:r>).)*?Корисник жели смештај\.<\/w:t><\/w:r>/s)![0];
+    expect(answerRun).not.toContain("<w:u ");
+    const questionRun = xml.match(/<w:r[ >](?:(?!<w:r[ >]).)*?СТАВ КОРИСНИКА(?:(?!<\/w:r>).)*<\/w:r>/s)![0];
+    expect(questionRun).toContain("<w:b/>");
+  });
+
+  it("neupisan odgovor zadržava linije za ručni upis", async () => {
+    const empty = await fillForm(form(), template("f20-prijemna-procena"), data({}));
+    expect(emptyRows(xmlOf(empty))).toBe(17); // 5 prvih linija odgovora + dodatni redovi: stav 5, podobnost 3, sposobnosti 4
+  });
+
+  const LAYOUT: Array<[string, Record<string, string>, string, number, string]> = [
+    ["f100-procena", { pr_needs: "Potrebna pomoć pri kupanju.", pr_priorityNeeds: "Ishrana.", pr_strengths: "Komunikativan.", pr_abilities: "Hoda uz štap.", pr_interests: "Čitanje.", pr_risks: "Pad.", pr_datum: "05.12.2026." }, "Потребна помоћ при купању.", 20, "ПОТРЕБЕ КОРИСНИКА"],
+    ["f120-individualni-plan", { stepen: "II", ip_goals: "Očuvanje pokretljivosti.", ip_activities: "Šetnja svaki dan.", ip_implementers: "Negovatelj.", ip_outcomes: "Samostalno kretanje.", ip_timeframe: "6 meseci", ip_evaluationMethod: "Razgovor", ip_responsible: "Socijalni radnik", ip_evaluacija: "06.2027.", ip_datum: "05.12.2026." }, "Очување покретљивости.", 0, "ЦИЉЕВИ КОЈИ СЕ ЖЕЛЕ"],
+  ];
+  for (const [id, values, answer, emptyCount, question] of LAYOUT) {
+    it(`${id}: upisan odgovor bez praznih linija i bez podvlačenja; prazan zadržava linije`, async () => {
+      const xml = xmlOf(await fillForm(formById(id)!, template(id), data(values)));
+      expect(emptyRows(xml)).toBe(0);
+      const answerRun = xml.match(new RegExp(`<w:r[ >](?:(?!<w:r[ >]).)*?${answer.replace(/\./g, "\\.")}</w:t></w:r>`, "s"))![0];
+      expect(answerRun).not.toContain("<w:u ");
+      expect(xml.match(new RegExp(`<w:r[ >](?:(?!<w:r[ >]).)*?${question}`, "s"))![0]).toContain("<w:b/>");
+      if (emptyCount) expect(emptyRows(xmlOf(await fillForm(formById(id)!, template(id), data({}))))).toBe(emptyCount);
+      else expect(emptyRows(xmlOf(await fillForm(formById(id)!, template(id), data({}))))).toBeGreaterThan(0);
+    });
+  }
+});
+
 describe("katalog obrazaca", () => {
   it("svaki obrazac iz kataloga postoji kao šablon", () => {
     for (const f of SOCIAL_FORMS) expect(() => template(f.id), f.id).not.toThrow();

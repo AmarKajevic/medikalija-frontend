@@ -185,7 +185,7 @@ export default function NewResidentDialog({ open, onClose }: { open: boolean; on
             onChange={(mode) => setDraft((d) => ({ ...d, mode }))}
             items={[
               { value: "social", label: "Socijalno-anamnestički podaci" },
-              { value: "detailed", label: "Prijem i ugovor" },
+              { value: "detailed", label: "Prijem, ugovor i raskid smestaja" },
               { value: "services", label: "Dodatne usluge" },
             ]}
           />

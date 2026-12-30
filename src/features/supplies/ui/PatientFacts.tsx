@@ -5,13 +5,9 @@ import { useAuth } from "@app/providers/AuthContext";
 import { formatDay } from "@shared/lib/calendarDay";
 import { formatEUR } from "@shared/lib/format";
 import { formatRSD } from "@shared/lib/format";
-import { STATUS_LABEL, isRunning, providerLabel, recurringText, usePatientFacts, type FactEntry } from "@features/supplies/model";
+import { STATUS_LABEL, isRunning, providerLabel, recurringText, usePatientFacts, type FactEntry, type PatientFacts as Facts } from "@features/supplies/model";
 import StopSupplyDialog, { type StopTarget } from "@features/supplies/ui/StopSupplyDialog";
-import { useNurseEntries, type NurseEntry } from "@features/nurse-entries/model";
 import { withoutExtraTag } from "@features/physio/name";
-
-/** Uloge koje vide unose osoblja (urađene fizikalne terapije) */
-const ENTRY_ROLES = ["admin", "main-nurse", "nurse", "doctor", "physiotherapist", "caregiver"];
 
 // "Osnovno" na kartonu korisnika (samo pregled; dodaje se preko trake "Dodaj za korisnika"): pokretljivost i samostalnost (socijalni karton), cena smeštaja
 // iz ugovora (uprava i socijalni radnik), usluge perionice, higijenski paketi i dodatne fizikalne
@@ -19,9 +15,6 @@ const ENTRY_ROLES = ["admin", "main-nurse", "nurse", "doctor", "physiotherapist"
 export default function PatientFacts({ patientId }: { patientId: string; patientName?: string }) {
   const { data } = usePatientFacts(patientId);
   const { user } = useAuth();
-  // Fizikalna terapija: urađene (redovne i vanredne) — poslednjih nekoliko, uz dodeljene dodatne
-  const seesEntries = ENTRY_ROLES.includes(user?.role ?? "");
-  const physioDone = useNurseEntries({ patientId, type: ["physio"], limit: 5 }, { enabled: seesEntries && !!patientId });
   const [stopping, setStopping] = useState<StopTarget | null>(null);
   if (!data) return null;
   const onStop = isManager(user?.role) ? (e: FactEntry) => setStopping({ _id: e._id, patientId, name: e.name, date: e.date }) : undefined;
@@ -64,14 +57,11 @@ export default function PatientFacts({ patientId }: { patientId: string; patient
         <Recent list={data.hygiene} onStop={onStop} />
       </Fact>
       <Fact icon={<LuActivity />} title="Fizikalna terapija" className={showCare && contract ? "sm:col-span-2" : ""}>
+        {/* Svi (i socijalni radnik) vide šta je dodeljeno i šta je urađeno, sa stanjem naplate */}
         <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Dodatne (dodeljeno)</p>
         <Recent list={data.physio ?? []} onStop={onStop} />
-        {seesEntries && (
-          <>
-            <p className="pt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Poslednje urađeno</p>
-            <PhysioDone list={physioDone.data} />
-          </>
-        )}
+        <p className="pt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Poslednje urađeno</p>
+        <PhysioDone list={data.physioDone ?? []} />
       </Fact>
       <StopSupplyDialog target={stopping} onClose={() => setStopping(null)} />
     </section>
@@ -91,7 +81,9 @@ function Fact({ icon, title, action, className = "", children }: { icon: ReactNo
   );
 }
 
-const PHYSIO_STATUS: Partial<Record<NurseEntry["status"], { label: string; tone: string }>> = {
+type PhysioDoneEntry = NonNullable<Facts["physioDone"]>[number];
+
+const PHYSIO_STATUS: Partial<Record<PhysioDoneEntry["status"], { label: string; tone: string }>> = {
   pending: { label: "čeka odobrenje", tone: "text-warning-700 dark:text-warning-400" },
   processing: { label: "čeka odobrenje", tone: "text-warning-700 dark:text-warning-400" },
   accepted: { label: "u specifikaciji", tone: "text-success-700 dark:text-success-400" },
@@ -99,8 +91,7 @@ const PHYSIO_STATUS: Partial<Record<NurseEntry["status"], { label: string; tone:
 };
 
 /** Urađene fizikalne terapije: vrsta, redovna/vanredna, kada i (vanredna) da li je u specifikaciji */
-function PhysioDone({ list }: { list?: NurseEntry[] }) {
-  if (!list) return <Muted>Učitavanje…</Muted>;
+function PhysioDone({ list }: { list: PhysioDoneEntry[] }) {
   if (!list.length) return <Muted>Još nije rađena</Muted>;
   return (
     <ul className="space-y-1.5">
@@ -141,10 +132,14 @@ function Recent({ list, onStop }: { list: FactEntry[]; onStop?: (e: FactEntry) =
             <span className="text-gray-500">
               {" "}
               {e.kind === "physio" ? (e.amount !== 1 ? `× ${String(e.amount).replace(".", ",")} ` : "") : `· ${providerLabel(e.provider)}`}
-              {e.providerName && ` (${e.providerName})`} · {formatDay(e.date)}
+              {e.providerName && ` (${e.providerName})`}
+              {/* Cena: od doma se naplaćuje (iznos), od porodice ne */}
+              {e.kind !== "physio" && (e.provider === "home" ? ` · ${formatRSD(e.unitPriceRSD * e.amount)}` : " · ne naplaćuje se")}
+              {" "}· {e.kind === "physio" ? `od ${formatDay(e.date)}` : formatDay(e.date)}
               {e.status === "pending" && ` · ${STATUS_LABEL.pending.toLowerCase()}`}
             </span>
           )}
+          {e.kind === "physio" && e.note && <span className="block text-xs text-gray-500">{e.note}</span>}
           {onStop && isRunning(e) && (
             <button
               type="button"

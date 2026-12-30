@@ -43,15 +43,15 @@ beforeEach(() => {
   api.get.mockImplementation(async (url: string) => {
     if (url.startsWith("/api/supplies/options")) return { data: { options: [option] } };
     if (url.startsWith("/api/supplies/entries")) return { data: { entries: url.includes("status=pending") ? [pendingEntry] : [] } };
-    if (url.startsWith("/api/nurse-entries"))
-      return { data: { entries: [{ _id: "n1", type: "physio", name: "Grupna fizikalna terapija (vanredna)", extra: true, status: "accepted", chargedPrice: 1500, performedAt: "2026-12-10T09:00:00Z", amount: 1, note: "" }] } };
     if (url.startsWith("/api/supplies/patient/")) {
       return {
         data: {
           care: { mobility: "Polupokretan, hoda uz hodalicu", selfCare: "", communication: "" },
           contract: { priceEUR: 950, room: "dvokrevetna soba", categories: [] },
           laundry: [{ _id: "x", kind: "laundry", name: "Pranje i peglanje", amount: 1, provider: "relative", providerName: "ćerka Jovana", date: "2026-12-04T00:00:00Z", status: "logged" }],
-          hygiene: [],
+          hygiene: [{ _id: "h", kind: "hygiene", name: "Mesečni paket", amount: 1, unitPriceRSD: 3200, provider: "home", providerName: "", date: "2026-12-06T00:00:00Z", status: "accepted" }],
+          physio: [{ _id: "f", kind: "physio", name: "2 puta nedeljno", amount: 1, unitPriceRSD: 0, provider: "home", providerName: "", date: "2026-12-01T00:00:00Z", status: "logged", note: "posle pada" }],
+          physioDone: [{ _id: "n1", name: "Grupna fizikalna terapija (vanredna)", extra: true, status: "accepted", chargedPrice: 1500, performedAt: "2026-12-10T09:00:00Z" }],
           canManage: true,
         },
       };
@@ -124,7 +124,9 @@ describe("odobravanje i karton", () => {
     expect(screen.queryByRole("button", { name: "Dodaj" })).toBeNull();
     expect(screen.getByText(/950,00 € mesečno/)).toBeInTheDocument();
     expect(screen.getByText(/od srodnika \(ćerka Jovana\)/i)).toBeInTheDocument();
-    expect(screen.getAllByText("Nema unosa")).toHaveLength(2);
+    // Cena: od doma iznos, od porodice "ne naplaćuje se"
+    expect(screen.getByText(/od doma · 3\.200,00 RSD/i)).toBeInTheDocument();
+    expect(screen.getByText(/ne naplaćuje se/)).toBeInTheDocument();
     // Fizikalna: dodeljene dodatne i poslednje urađene (vanredna sa stanjem i cenom)
     expect(screen.getByText("Fizikalna terapija")).toBeInTheDocument();
     expect(screen.getByText("Dodatne (dodeljeno)")).toBeInTheDocument();
@@ -140,6 +142,13 @@ describe("odobravanje i karton", () => {
     expect(screen.queryByText("Pokretljivost i samostalnost")).toBeNull();
     expect(screen.queryByText("Polupokretan, hoda uz hodalicu")).toBeNull();
     expect(screen.queryByRole("button", { name: "Dodaj" })).toBeNull();
+    // Cena smeštaja i obaveštenje o fizikalnoj: dodeljeno (koliko nedeljno, od kada, napomena) i urađeno
+    expect(screen.getByText(/950,00 € mesečno/)).toBeInTheDocument();
+    expect(screen.getByText("2 puta nedeljno")).toBeInTheDocument();
+    expect(screen.getByText(/od 01\.12\.2026/)).toBeInTheDocument();
+    expect(screen.getByText("posle pada")).toBeInTheDocument();
+    expect(screen.getByText("Poslednje urađeno")).toBeInTheDocument();
+    expect(screen.getByText(/vanredna · 10\.12\.2026/)).toBeInTheDocument();
   });
 });
 
