@@ -10,6 +10,8 @@ const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@shared/lib/notify", () => ({ notify }));
 const auth = vi.hoisted(() => ({ user: { _id: "u1", role: "social-worker", name: "Jelena", lastName: "S" } }));
 vi.mock("@app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
+const print = vi.hoisted(() => ({ printHygienePackage: vi.fn() }));
+vi.mock("@features/supplies/hygienePackage", async (orig) => ({ ...(await orig<typeof import("./hygienePackage")>()), ...print }));
 
 import SuppliesPage from "@pages/supplies/SuppliesPage";
 import SupplyReview from "./ui/SupplyReview";
@@ -41,6 +43,8 @@ beforeEach(() => {
   api.get.mockImplementation(async (url: string) => {
     if (url.startsWith("/api/supplies/options")) return { data: { options: [option] } };
     if (url.startsWith("/api/supplies/entries")) return { data: { entries: url.includes("status=pending") ? [pendingEntry] : [] } };
+    if (url.startsWith("/api/nurse-entries"))
+      return { data: { entries: [{ _id: "n1", type: "physio", name: "Grupna fizikalna terapija (vanredna)", extra: true, status: "accepted", chargedPrice: 1500, performedAt: "2026-12-10T09:00:00Z", amount: 1, note: "" }] } };
     if (url.startsWith("/api/supplies/patient/")) {
       return {
         data: {
@@ -121,7 +125,13 @@ describe("odobravanje i karton", () => {
     expect(screen.getByText(/950,00 € mesečno/)).toBeInTheDocument();
     expect(screen.getByText(/od srodnika \(ćerka Jovana\)/i)).toBeInTheDocument();
     expect(screen.getAllByText("Nema unosa")).toHaveLength(2);
-    expect(screen.getByText("Dodatne fizikalne terapije")).toBeInTheDocument();
+    // Fizikalna: dodeljene dodatne i poslednje urađene (vanredna sa stanjem i cenom)
+    expect(screen.getByText("Fizikalna terapija")).toBeInTheDocument();
+    expect(screen.getByText("Dodatne (dodeljeno)")).toBeInTheDocument();
+    expect(await screen.findByText("Grupna fizikalna terapija")).toBeInTheDocument();
+    expect(screen.getByText(/vanredna · 10\.12\.2026/)).toBeInTheDocument();
+    expect(screen.getByText(/u specifikaciji/)).toBeInTheDocument();
+    expect(screen.getByText(/1\.500,00 RSD/)).toBeInTheDocument();
   });
 
   it("socijalni radnik: kartice su samo obaveštajne, bez pokretljivosti i bez dugmadi Dodaj", async () => {
@@ -229,5 +239,71 @@ describe("dodavanje usluge postojećem korisniku", () => {
     await user.type(within(dialog).getByLabelText("Koliko puta nedeljno"), "3");
     await user.click(within(dialog).getByRole("button", { name: "Sačuvaj" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/supplies/entries", expect.objectContaining({ kind: "physio", optionId: "", timesPerWeek: 3 })));
+  });
+});
+
+describe("cena od doma, štampa higijenskog paketa, izmena dodatne fizikalne", () => {
+  it("kad se izabere paket, uz „Od doma” piše cena (perionica i higijena)", async () => {
+    const { user } = renderWithProviders(<AddServiceDialog target={{ kind: "laundry", patientId: "p1", patientName: "Milica Jovanović" }} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: /Milica Jovanović/ });
+    await waitFor(() => expect(within(dialog).getByLabelText("Paket")).toBeEnabled());
+    expect(within(dialog).queryByText(/^Cena:/)).toBeNull();
+    await user.selectOptions(within(dialog).getByLabelText("Paket"), "o1");
+    expect(within(dialog).getByText(/Cena: 2\.500,00 RSD/)).toBeInTheDocument();
+    await user.click(within(dialog).getByText("Od doma"));
+    expect(within(dialog).getByText(/Cena: 2\.500,00 RSD mesečno/)).toBeInTheDocument();
+  });
+
+  it("stranica usluge: cena uz „Od doma” čim se izabere paket", async () => {
+    const { user } = renderWithProviders(<SuppliesPage kind="laundry" />);
+    await waitFor(() => expect(screen.getByLabelText("Paket")).toBeEnabled());
+    await user.selectOptions(screen.getByLabelText("Paket"), "o1");
+    expect(screen.getByText(/^Cena: 2\.500,00 RSD/)).toBeInTheDocument();
+  });
+
+  it("higijenski paket: dugme za štampu sadržaja paketa, sa imenom korisnika", async () => {
+    const { user } = renderWithProviders(<AddServiceDialog target={{ kind: "hygiene", patientId: "p1", patientName: "Milica Jovanović" }} onClose={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Štampaj sadržaj paketa" }));
+    expect(print.printHygienePackage).toHaveBeenCalledWith("Milica Jovanović");
+  });
+
+  it("profil korisnika: pri dodavanju fizikalne vide se trenutne terapije i menjaju se odmah", async () => {
+    api.get.mockImplementation(async () => ({
+      data: { care: { mobility: "", selfCare: "", communication: "" }, contract: null, laundry: [], hygiene: [], physio: [{ _id: "f1", kind: "physio", option: null, name: "2 puta nedeljno", amount: 1, unitPriceRSD: 0, provider: "home", providerName: "", date: "2026-12-05T00:00:00Z", note: "Posle operacije", status: "logged" }], canManage: true },
+    }));
+    api.put.mockResolvedValue({ data: { message: "Izmena je sačuvana." } });
+    const { user } = renderWithProviders(<AddServiceDialog target={{ kind: "physio", patientId: "p1", patientName: "Milica Jovanović" }} onClose={() => {}} />);
+    const current = await screen.findByRole("region", { name: "Trenutne terapije" });
+    expect(within(current).getByText("2 puta nedeljno")).toBeInTheDocument();
+    await user.click(within(current).getByRole("button", { name: "Izmeni terapiju: 2 puta nedeljno" }));
+    const edit = await screen.findByRole("dialog", { name: "Izmena terapije: Milica Jovanović" });
+    expect(within(edit).getByLabelText("Napomena")).toHaveValue("Posle operacije");
+    await user.clear(within(edit).getByLabelText("Koliko puta nedeljno"));
+    await user.type(within(edit).getByLabelText("Koliko puta nedeljno"), "4");
+    await user.click(within(edit).getByRole("button", { name: "Sačuvaj izmene" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/supplies/entries/f1", { optionId: "", timesPerWeek: 4, date: "2026-12-05", note: "Posle operacije" }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(within(current).getByRole("button", { name: "Obriši terapiju: 2 puta nedeljno" })).toBeInTheDocument();
+  });
+
+  it("dodatna fizikalna: svako menja i briše terapiju", async () => {
+    const physioEntry = { ...pendingEntry, _id: "f1", kind: "physio", name: "2 puta nedeljno", option: null, unitPriceRSD: 0, status: "logged", createdBy: { _id: "other", name: "Ana", lastName: "A", role: "admin" } };
+    api.get.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/supplies/options")) return { data: { options: [] } };
+      if (url.startsWith("/api/supplies/entries")) return { data: { entries: [physioEntry] } };
+      return { data: { patients: [] } };
+    });
+    api.put.mockResolvedValue({ data: { message: "Izmena je sačuvana." } });
+    const { user } = renderWithProviders(<SuppliesPage kind="physio" />);
+    await user.click(await screen.findByRole("button", { name: "Izmeni terapiju" }));
+    const dialog = await screen.findByRole("dialog", { name: /Izmena terapije: Milica Jovanović/ });
+    const weekly = within(dialog).getByLabelText("Koliko puta nedeljno");
+    expect(weekly).toHaveValue("2");
+    await user.clear(weekly);
+    await user.type(weekly, "3");
+    await user.click(within(dialog).getByRole("button", { name: "Sačuvaj izmene" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/supplies/entries/f1", expect.objectContaining({ optionId: "", timesPerWeek: 3, date: "2026-12-05" })));
+    // Tuđi unos (uneo admin) socijalni radnik može da obriše — samo evidencija
+    expect(screen.getByRole("button", { name: "Obriši terapiju" })).toBeInTheDocument();
   });
 });

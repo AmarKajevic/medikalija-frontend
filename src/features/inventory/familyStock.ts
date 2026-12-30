@@ -66,6 +66,33 @@ export const useRemoveFamilyMedicine = () => {
   });
 };
 
+// Porodični potrošni materijal (uprava): ispravka količine, uklanjanje i prebacivanje u rezervu
+export const useSetFamilyArticle = () => {
+  const refresh = useRefreshFamily();
+  return useMutation({
+    mutationFn: ({ articleId, quantity, patientId }: { articleId: string; quantity: number; patientId: string }) =>
+      api.put(`/api/articles/patient/${patientId}/stock/${articleId}`, { quantity }),
+    onSuccess: (_, v) => refresh(v.patientId),
+  });
+};
+
+export const useRemoveFamilyArticle = () => {
+  const refresh = useRefreshFamily();
+  return useMutation({
+    mutationFn: ({ articleId, patientId }: { articleId: string; patientId: string }) => api.delete(`/api/articles/patient/${patientId}/stock/${articleId}`),
+    onSuccess: (_, v) => refresh(v.patientId),
+  });
+};
+
+export const useMoveArticleToReserve = () => {
+  const refresh = useRefreshFamily();
+  return useMutation({
+    mutationFn: ({ articleId, amount, patientId }: { articleId: string; amount: number; patientId: string }) =>
+      api.post("/api/medicine-reserve/move", { kind: "article", articleId, amount, source: "family", patientId }),
+    onSuccess: (_, v) => refresh(v.patientId),
+  });
+};
+
 export const useMoveToReserve = () => {
   const refresh = useRefreshFamily();
   return useMutation({

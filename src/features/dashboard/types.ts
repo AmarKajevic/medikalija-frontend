@@ -1,10 +1,4 @@
-export interface ActivityItem {
-  type: string;
-  patient: string;
-  createdBy: { name: string; lastName: string; role: string } | null;
-  description: string;
-  createdAt: string;
-}
+import type { StaffActivity } from "@features/activity/model";
 
 // Termin iz kalendara (oblik GET /api/calendar; celodnevni ima datume "YYYY-MM-DD")
 export interface UpcomingEvent {
@@ -29,7 +23,23 @@ export interface PersonalDashboardStats {
   activePatients: number;
   upcomingEvents: UpcomingEvent[];
   unreadNotifications: number;
-  recentActivity: ActivityItem[];
+  /** Moji unosi (poslednjih 30 dana) — isti oblik kao "Aktivnosti osoblja" */
+  recentActivity: StaffActivity[];
+}
+
+/** Korisnik čija specifikacija ističe za ≤5 dana (ili je istekla) — prioritet na početnoj */
+export interface ExpiringSpecification {
+  patientId: string;
+  name: string;
+  lastName: string;
+  dossierNumber: string;
+  specificationId: string | null;
+  startDate: string;
+  endDate: string;
+  /** 0 = ističe danas; negativno = isteklo pre toliko dana */
+  daysLeft: number;
+  totalPrice: number;
+  itemsCount: number;
 }
 
 export interface FacilityDashboardStats {
@@ -43,7 +53,10 @@ export interface FacilityDashboardStats {
   lowStockMedicines: LowStockMedicine[];
   upcomingEvents: UpcomingEvent[];
   unreadNotifications: number;
-  recentActivity: ActivityItem[];
+  /** Isti podaci kao stranica "Aktivnosti osoblja" (poslednjih 7 dana) */
+  staffActivity: StaffActivity[];
+  expiringSpecifications: ExpiringSpecification[];
+  expiryWarningDays: number;
 }
 
 export type DashboardStats = PersonalDashboardStats | FacilityDashboardStats;

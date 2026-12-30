@@ -1,6 +1,6 @@
 import { FormEvent, useId, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { LuCirclePause, LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuCirclePause, LuPencil, LuPlus, LuPrinter, LuTrash2 } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager, paths } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
@@ -35,6 +35,8 @@ import {
 } from "@features/supplies/model";
 import SupplyOptionsCard from "@features/supplies/ui/SupplyOptionsCard";
 import StopSupplyDialog, { type StopTarget } from "@features/supplies/ui/StopSupplyDialog";
+import PhysioEditDialog from "@features/supplies/ui/PhysioEditDialog";
+import { printHygienePackage } from "@features/supplies/hygienePackage";
 
 // "Usluge perionice veša", "Higijenski paket" i "Dodatne fizikalne terapije" (admin i socijalni
 // radnik): opcije sa cenom, unos za korisnika i od koga je. Od doma ide u specifikaciju (poslednja
@@ -167,7 +169,17 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
 
   return (
     <Card>
-      <CardHeader icon={<LuPlus />} title="Novi unos" />
+      <CardHeader
+        icon={<LuPlus />}
+        title="Novi unos"
+        actions={
+          kind === "hygiene" && (
+            <Button size="xs" variant="outline" startIcon={<LuPrinter className="h-3.5 w-3.5" />} onClick={() => printHygienePackage(patientOptions.find((o) => o.value === f.patientId)?.label)}>
+              Štampaj sadržaj paketa
+            </Button>
+          )
+        }
+      />
       <CardBody>
         <form onSubmit={submit} className="space-y-4">
           <Field label="Korisnik" htmlFor={`${id}-p`}>
@@ -196,6 +208,12 @@ function NewEntryCard({ kind }: { kind: SupplyKind }) {
                     <input type="radio" name={`${id}-prov`} className="sr-only" checked={f.provider === p.value} onChange={() => set({ provider: p.value })} />
                     <span className="font-medium text-gray-900 dark:text-white">{p.label}</span>
                     <span className="text-xs text-gray-500 dark:text-gray-400">{p.hint}</span>
+                    {p.value === "home" && option && (
+                      <span className="mt-0.5 text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
+                        Cena: {formatRSD(option.priceRSD)}
+                        {f.provider === "home" && f.recurring ? " mesečno" : ""}
+                      </span>
+                    )}
                   </label>
                 ))}
               </div>
@@ -310,9 +328,12 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
   const { data: entries = [], isLoading } = useSupplyEntries({ kind });
   const remove = useDeleteSupplyEntry();
   const [deleting, setDeleting] = useState<SupplyEntry | null>(null);
+  const [editing, setEditing] = useState<SupplyEntry | null>(null);
+  const physio = kind === "physio";
 
+  // Dodatna fizikalna je samo evidencija: menja je i briše svako ko vodi dodatne usluge
   const canDelete = (e: SupplyEntry) =>
-    manager || (typeof e.createdBy === "object" && String(e.createdBy._id) === String(user?._id) && e.status !== "accepted" && e.status !== "processing");
+    manager || e.kind === "physio" || (typeof e.createdBy === "object" && String(e.createdBy._id) === String(user?._id) && e.status !== "accepted" && e.status !== "processing");
 
   return (
     <Card>
@@ -354,8 +375,24 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
                 <Badge size="sm" color={e.recurring && e.endDate ? "light" : STATUS_COLOR[e.status]}>
                   {e.recurring && e.status === "accepted" ? (e.endDate ? "Obustavljeno" : "U toku") : STATUS_LABEL[e.status]}
                 </Badge>
+                {kind === "hygiene" && (
+                  <button
+                    type="button"
+                    aria-label="Štampaj sadržaj paketa"
+                    title="Štampaj sadržaj paketa"
+                    onClick={() => printHygienePackage(typeof e.patient === "object" ? `${e.patient.name} ${e.patient.lastName}` : undefined, e.date)}
+                    className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5"
+                  >
+                    <LuPrinter className="h-4 w-4" />
+                  </button>
+                )}
+                {physio && (
+                  <button type="button" aria-label="Izmeni terapiju" title="Izmeni" onClick={() => setEditing(e)} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
+                    <LuPencil className="h-4 w-4" />
+                  </button>
+                )}
                 {canDelete(e) && (
-                  <button type="button" aria-label="Obriši unos" onClick={() => setDeleting(e)} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
+                  <button type="button" aria-label={physio ? "Obriši terapiju" : "Obriši unos"} onClick={() => setDeleting(e)} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
                     <LuTrash2 className="h-4 w-4" />
                   </button>
                 )}
@@ -364,6 +401,7 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
           </ul>
         )}
       </CardBody>
+      <PhysioEditDialog entry={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
         open={!!deleting}
         onClose={() => setDeleting(null)}
@@ -378,7 +416,7 @@ function EntriesCard({ kind }: { kind: SupplyKind }) {
           })
         }
         loading={remove.isPending}
-        title="Obrisati unos?"
+        title={physio ? "Obrisati terapiju?" : "Obrisati unos?"}
         description={
           deleting?.status !== "accepted"
             ? "Unos se briše."

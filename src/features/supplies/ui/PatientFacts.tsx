@@ -7,6 +7,11 @@ import { formatEUR } from "@shared/lib/format";
 import { formatRSD } from "@shared/lib/format";
 import { STATUS_LABEL, isRunning, providerLabel, recurringText, usePatientFacts, type FactEntry } from "@features/supplies/model";
 import StopSupplyDialog, { type StopTarget } from "@features/supplies/ui/StopSupplyDialog";
+import { useNurseEntries, type NurseEntry } from "@features/nurse-entries/model";
+import { withoutExtraTag } from "@features/physio/name";
+
+/** Uloge koje vide unose osoblja (urađene fizikalne terapije) */
+const ENTRY_ROLES = ["admin", "main-nurse", "nurse", "doctor", "physiotherapist", "caregiver"];
 
 // "Osnovno" na kartonu korisnika (samo pregled; dodaje se preko trake "Dodaj za korisnika"): pokretljivost i samostalnost (socijalni karton), cena smeštaja
 // iz ugovora (uprava i socijalni radnik), usluge perionice, higijenski paketi i dodatne fizikalne
@@ -14,6 +19,9 @@ import StopSupplyDialog, { type StopTarget } from "@features/supplies/ui/StopSup
 export default function PatientFacts({ patientId }: { patientId: string; patientName?: string }) {
   const { data } = usePatientFacts(patientId);
   const { user } = useAuth();
+  // Fizikalna terapija: urađene (redovne i vanredne) — poslednjih nekoliko, uz dodeljene dodatne
+  const seesEntries = ENTRY_ROLES.includes(user?.role ?? "");
+  const physioDone = useNurseEntries({ patientId, type: ["physio"], limit: 5 }, { enabled: seesEntries && !!patientId });
   const [stopping, setStopping] = useState<StopTarget | null>(null);
   if (!data) return null;
   const onStop = isManager(user?.role) ? (e: FactEntry) => setStopping({ _id: e._id, patientId, name: e.name, date: e.date }) : undefined;
@@ -55,8 +63,15 @@ export default function PatientFacts({ patientId }: { patientId: string; patient
       <Fact icon={<LuSparkles />} title="Higijenski paket">
         <Recent list={data.hygiene} onStop={onStop} />
       </Fact>
-      <Fact icon={<LuActivity />} title="Dodatne fizikalne terapije" className={showCare && contract ? "sm:col-span-2" : ""}>
+      <Fact icon={<LuActivity />} title="Fizikalna terapija" className={showCare && contract ? "sm:col-span-2" : ""}>
+        <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Dodatne (dodeljeno)</p>
         <Recent list={data.physio ?? []} onStop={onStop} />
+        {seesEntries && (
+          <>
+            <p className="pt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Poslednje urađeno</p>
+            <PhysioDone list={physioDone.data} />
+          </>
+        )}
       </Fact>
       <StopSupplyDialog target={stopping} onClose={() => setStopping(null)} />
     </section>
@@ -73,6 +88,37 @@ function Fact({ icon, title, action, className = "", children }: { icon: ReactNo
       </p>
       <div className="space-y-1 text-sm text-gray-700 dark:text-gray-300">{children}</div>
     </div>
+  );
+}
+
+const PHYSIO_STATUS: Partial<Record<NurseEntry["status"], { label: string; tone: string }>> = {
+  pending: { label: "čeka odobrenje", tone: "text-warning-700 dark:text-warning-400" },
+  processing: { label: "čeka odobrenje", tone: "text-warning-700 dark:text-warning-400" },
+  accepted: { label: "u specifikaciji", tone: "text-success-700 dark:text-success-400" },
+  rejected: { label: "odbijeno", tone: "text-error-600" },
+};
+
+/** Urađene fizikalne terapije: vrsta, redovna/vanredna, kada i (vanredna) da li je u specifikaciji */
+function PhysioDone({ list }: { list?: NurseEntry[] }) {
+  if (!list) return <Muted>Učitavanje…</Muted>;
+  if (!list.length) return <Muted>Još nije rađena</Muted>;
+  return (
+    <ul className="space-y-1.5">
+      {list.map((e) => {
+        const status = e.extra ? PHYSIO_STATUS[e.status] : undefined;
+        return (
+          <li key={e._id}>
+            <span className="font-medium text-gray-900 dark:text-white">{withoutExtraTag(e.name)}</span>
+            <span className="text-gray-500">
+              {" "}
+              · {e.extra ? "vanredna" : "redovna"} · {formatDay(e.performedAt)}
+            </span>
+            {status && <span className={`text-xs font-medium ${status.tone}`}> · {status.label}</span>}
+            {e.extra && e.status === "accepted" && e.chargedPrice > 0 && <span className="text-xs tabular-nums text-gray-500"> · {formatRSD(e.chargedPrice)}</span>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

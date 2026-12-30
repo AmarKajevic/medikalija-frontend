@@ -1,17 +1,18 @@
 import { Link, Navigate } from "react-router";
-import { LuBell, LuPackage, LuPill, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuBell, LuPackage, LuUsers } from "react-icons/lu";
 import { useAuth } from "@app/providers/AuthContext";
 import { isManager, paths } from "@app/paths";
 import PageHeader from "@shared/ui/page/PageHeader";
 import StatCard from "@shared/ui/StatCard";
-import { ButtonLink } from "@shared/ui/button/Button";
 import { ErrorState } from "@shared/ui/feedback/EmptyState";
 import { Skeleton } from "@shared/ui/feedback/Spinner";
 import { useDashboardStats } from "@features/dashboard/hooks/useDashboardStats";
-import { FacilityDashboardStats, PersonalDashboardStats } from "@features/dashboard/types";
-import { ActivityFeed, LowStockList, StaffOverview, UpcomingEvents } from "@features/dashboard/ui/DashboardWidgets";
+import { PersonalDashboardStats } from "@features/dashboard/types";
+import { UpcomingEvents } from "@features/dashboard/ui/DashboardWidgets";
+import { ActivityPreview } from "@features/dashboard/ui/ManagerWidgets";
 import DoctorHome from "@pages/home/DoctorHome";
 import SocialHome from "@pages/home/SocialHome";
+import ManagerHome from "@pages/home/ManagerHome";
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -33,15 +34,14 @@ export default function HomePage() {
   if (user?.role === "social-worker") return <SocialHome greeting={greeting()} today={today()} />;
   // Fizioterapeut radi samo u svojoj stranici
   if (user?.role === "physiotherapist") return <Navigate to={paths.physio} replace />;
+  // Uprava: prioriteti (specifikacije koje ističu), odobravanje, prečice i rad osoblja
+  if (isManager(user?.role)) return <ManagerHome greeting={greeting()} today={today()} />;
   return <StaffHome />;
 }
 
 function StaffHome() {
   const { user } = useAuth();
-  const manager = isManager(user?.role);
   const { data, isLoading, isError, refetch } = useDashboardStats();
-
-  const facility = data?.scope === "facility" ? (data as FacilityDashboardStats) : null;
   const personal = data?.scope === "personal" ? (data as PersonalDashboardStats) : null;
 
   return (
@@ -49,58 +49,11 @@ function StaffHome() {
       <PageHeader
         title={`${greeting()}, ${user?.name ?? ""}`}
         description={<span className="capitalize">{today()}</span>}
-        actions={
-          manager && (
-            <>
-              <ButtonLink to={paths.medicines} variant="outline" size="sm" startIcon={<LuPill className="h-4 w-4" />}>
-                Lekovi
-              </ButtonLink>
-              <ButtonLink to={`${paths.patients}?new=1`} size="sm" startIcon={<LuUserPlus className="h-4 w-4" />}>
-                Novi pacijent
-              </ButtonLink>
-            </>
-          )
-        }
       />
 
       {isError && <div className="mb-6"><ErrorState message="Statistika trenutno nije dostupna." onRetry={() => refetch()} /></div>}
 
-      {manager ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Pacijenti na smeštaju" value={facility?.patients.active ?? "—"} loading={isLoading} icon={<LuUsers />} to={paths.patients} hint="Pregled pacijenata" />
-            <StatCard label="Primljeno (30 dana)" value={facility?.patients.admittedLast30Days ?? "—"} loading={isLoading} icon={<LuUserPlus />} hint={facility ? `${facility.patients.discharged} otpušteno ukupno` : undefined} />
-            <StatCard
-              label="Lekovi pri kraju"
-              value={facility?.lowStockMedicines.length ?? "—"}
-              loading={isLoading}
-              icon={<LuPill />}
-              to={paths.medicines}
-              hint="10 komada ili manje"
-              tone={facility && facility.lowStockMedicines.length > 0 ? "warning" : "default"}
-            />
-            <StatCard label="Nepročitana obaveštenja" value={facility?.unreadNotifications ?? "—"} loading={isLoading} icon={<LuBell />} to={paths.notifications} hint="Otvori obaveštenja" />
-          </div>
-
-          <div className="mt-6 grid items-start gap-6 xl:grid-cols-3">
-            <div className="xl:col-span-2">
-              {isLoading ? <Skeleton className="h-96" /> : <ActivityFeed activity={facility?.recentActivity ?? []} />}
-            </div>
-            <div className="space-y-6">
-              {isLoading ? (
-                <Skeleton className="h-64" />
-              ) : (
-                <>
-                  <LowStockList medicines={facility?.lowStockMedicines ?? []} />
-                  <UpcomingEvents events={facility?.upcomingEvents ?? []} />
-                  {facility && facility.staffByRole.length > 0 && <StaffOverview staff={facility.staffByRole} />}
-                </>
-              )}
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
+      <>
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard label="Pacijenti na smeštaju" value={personal?.activePatients ?? "—"} loading={isLoading} icon={<LuUsers />} to={paths.patients} hint="Otvori listu" />
             <StatCard label="Događaji (7 dana)" value={personal?.upcomingEvents.length ?? "—"} loading={isLoading} icon={<LuBell />} />
@@ -128,12 +81,11 @@ function StaffHome() {
 
           <div className="mt-6 grid items-start gap-6 xl:grid-cols-3">
             <div className="xl:col-span-2">
-              {isLoading ? <Skeleton className="h-80" /> : <ActivityFeed title="Moji nedavni unosi" activity={personal?.recentActivity ?? []} />}
+              {isLoading ? <Skeleton className="h-80" /> : <ActivityPreview title="Moji nedavni unosi" description="Šta ste upisali u poslednjih 30 dana i šta je sa tim (čeka odobrenje, u specifikaciji…)" empty="Još nema vaših unosa u poslednjih 30 dana" showAllLink={false} activity={personal?.recentActivity ?? []} />}
             </div>
             {isLoading ? <Skeleton className="h-64" /> : <UpcomingEvents events={personal?.upcomingEvents ?? []} />}
           </div>
-        </>
-      )}
+      </>
     </>
   );
 }

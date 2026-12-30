@@ -7,28 +7,29 @@ import PatientHeader from "./PatientHeader";
 const patient = { _id: "p1", name: "Milica", lastName: "Jovanović", dateOfBirth: "1938-04-12T00:00:00Z", admissionDate: "2026-09-25T00:00:00Z" } as Patient;
 const noop = vi.fn();
 
-const openMenu = async (props: { canManage: boolean; canViewSchedule?: boolean; onDischarge?: () => void; onEdit?: () => void }) => {
-  const { user } = renderWithProviders(<PatientHeader patient={patient} onOpenSpecification={noop} {...props} />);
-  await user.click(screen.getByRole("button", { name: /Više/ }));
-  return screen.getAllByRole("menuitem").map((i) => i.textContent);
+const buttonsOf = (props: { canManage: boolean; canViewSchedule?: boolean; onDischarge?: () => void; onEdit?: () => void }) => {
+  renderWithProviders(<PatientHeader patient={patient} onOpenSpecification={noop} {...props} />);
+  const group = screen.queryByRole("group", { name: "Podaci korisnika" });
+  return group ? [...group.querySelectorAll("a, button")].map((b) => b.textContent) : [];
 };
 
-describe("PatientHeader: raspored perioda", () => {
-  it("socijalni radnik: izmena, raspored i otpust, bez specifikacija", async () => {
-    expect(await openMenu({ canManage: false, canViewSchedule: true, onEdit: noop, onDischarge: noop })).toEqual(["Izmeni podatke", "Raspored perioda (20 godina)", "Otpusti pacijenta"]);
-    expect(screen.getByRole("menuitem", { name: /Raspored/ })).toHaveAttribute("href", "/patients/p1/schedule");
+describe("PatientHeader: sva dugmad su vidljiva (bez menija Više)", () => {
+  it("socijalni radnik: izmena, raspored i otpust, bez specifikacija", () => {
+    expect(buttonsOf({ canManage: false, canViewSchedule: true, onEdit: noop, onDischarge: noop })).toEqual(["Izmeni podatke", "Raspored perioda (20 godina)", "Otpusti pacijenta"]);
+    expect(screen.getByRole("link", { name: /Raspored/ })).toHaveAttribute("href", "/patients/p1/schedule");
     expect(screen.queryByRole("button", { name: /Napravi specifikaciju/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Više/ })).toBeNull();
   });
 
-  it("uprava i dalje ima raspored uz ostale stavke", async () => {
-    const items = await openMenu({ canManage: true, onDischarge: noop });
+  it("uprava: istorija specifikacija i raspored odmah vidljivi", () => {
+    const items = buttonsOf({ canManage: true, onDischarge: noop });
     expect(items).toContain("Istorija specifikacija");
     expect(items).toContain("Raspored perioda (20 godina)");
+    expect(screen.getByRole("link", { name: "Istorija specifikacija" })).toHaveAttribute("href", "/patients/p1/specifications");
   });
 
-  it("bez dozvole nema menija", () => {
-    renderWithProviders(<PatientHeader patient={patient} canManage={false} onOpenSpecification={noop} />);
-    expect(screen.queryByRole("button", { name: /Više/ })).toBeNull();
+  it("bez dozvole nema dugmadi za podatke", () => {
+    expect(buttonsOf({ canManage: false })).toEqual([]);
   });
 });
 

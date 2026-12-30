@@ -23,6 +23,7 @@ export default function ServiceFields({ kind, value: d, onChange, showDate = tru
   const id = useId();
   const physio = kind === "physio";
   const { data: options = [], isLoading } = useSupplyOptions(kind, { enabled: !physio });
+  const price = options.find((o) => o._id === d.optionId)?.priceRSD;
 
   if (physio) {
     return (
@@ -68,6 +69,12 @@ export default function ServiceFields({ kind, value: d, onChange, showDate = tru
                   <input type="radio" name={`${id}-prov`} className="sr-only" checked={d.provider === p.value} onChange={() => onChange({ provider: p.value })} />
                   <span className="font-medium text-gray-900 dark:text-white">{p.label}</span>
                   <span className="text-xs text-gray-500 dark:text-gray-400">{p.hint}</span>
+                  {p.value === "home" && price !== undefined && (
+                    <span className="mt-0.5 text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
+                      Cena: {formatRSD(price)}
+                      {d.provider === "home" && d.recurring ? " mesečno" : ""}
+                    </span>
+                  )}
                 </label>
               ))}
             </div>

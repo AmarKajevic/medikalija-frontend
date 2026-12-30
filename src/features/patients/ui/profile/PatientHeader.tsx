@@ -1,9 +1,8 @@
 import { ReactNode } from "react";
-import { LuCalendarDays, LuChevronDown, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
+import { LuCalendarDays, LuClipboardList, LuHistory, LuHouse, LuLogIn, LuLogOut, LuPhone, LuPlus, LuUserPen, LuCalendarRange } from "react-icons/lu";
 import Badge from "@shared/ui/badge/Badge";
-import Button from "@shared/ui/button/Button";
+import Button, { ButtonLink } from "@shared/ui/button/Button";
 import Avatar from "@shared/ui/avatar/Avatar";
-import ActionMenu, { ActionMenuItem } from "@shared/ui/menu/ActionMenu";
 import { formatDay, toCalendarDay } from "@shared/lib/calendarDay";
 import { paths } from "@app/paths";
 import { Patient } from "@entities/patient/hooks/usePatient";
@@ -48,12 +47,51 @@ interface Props {
 export default function PatientHeader({ patient, canManage, canViewSchedule = canManage, onOpenSpecification, onOpenNonStandard, onDischarge, onReadmit, readmitting, onEdit, actions }: Props) {
   const discharged = !!patient.dischargeDate;
 
-  const menu: ActionMenuItem[] = [
-    ...(onEdit ? [{ label: "Izmeni podatke", icon: <LuUserPen />, onClick: onEdit }] : []),
-    ...(canManage ? [{ label: "Istorija specifikacija", icon: <LuHistory />, to: paths.patientSpecifications(patient._id) }] : []),
-    ...(canViewSchedule ? [{ label: "Raspored perioda (20 godina)", icon: <LuClipboardList />, to: paths.patientSchedule(patient._id) }] : []),
-    ...(onDischarge && !discharged ? [{ label: "Otpusti pacijenta", icon: <LuLogOut />, onClick: onDischarge, danger: true, separated: true }] : []),
-  ];
+  // Sva dugmad su vidljiva (bez menija "Više"): levo podaci i istorija, desno specifikacija
+  const secondary = [
+    onEdit && (
+      <Button key="edit" variant="outline" size="sm" onClick={onEdit} startIcon={<LuUserPen className="h-4 w-4" />}>
+        Izmeni podatke
+      </Button>
+    ),
+    canManage && (
+      <ButtonLink key="history" to={paths.patientSpecifications(patient._id)} variant="outline" size="sm" startIcon={<LuHistory className="h-4 w-4" />}>
+        Istorija specifikacija
+      </ButtonLink>
+    ),
+    canViewSchedule && (
+      <ButtonLink key="schedule" to={paths.patientSchedule(patient._id)} variant="outline" size="sm" startIcon={<LuClipboardList className="h-4 w-4" />}>
+        Raspored perioda (20 godina)
+      </ButtonLink>
+    ),
+    onDischarge && !discharged && (
+      <Button key="discharge" variant="dangerSoft" size="sm" onClick={onDischarge} startIcon={<LuLogOut className="h-4 w-4" />}>
+        Otpusti pacijenta
+      </Button>
+    ),
+  ].filter(Boolean);
+  const primary = [
+    actions && (
+      <span key="actions" className="contents">
+        {actions}
+      </span>
+    ),
+    discharged && onReadmit && (
+      <Button key="readmit" size="sm" onClick={onReadmit} loading={readmitting} startIcon={<LuLogIn className="h-4 w-4" />}>
+        Reaktivacija
+      </Button>
+    ),
+    canManage && !discharged && onOpenNonStandard && (
+      <Button key="nonstandard" size="sm" variant="orange" onClick={onOpenNonStandard} startIcon={<LuCalendarRange className="h-4 w-4" />} title="Specifikacija za ručno izabrane datume, van redovnih perioda">
+        Vanstandardni period
+      </Button>
+    ),
+    canManage && !discharged && (
+      <Button key="spec" size="sm" onClick={onOpenSpecification} startIcon={<LuPlus className="h-4 w-4" />}>
+        Napravi specifikaciju za redovnog pacijenta
+      </Button>
+    ),
+  ].filter(Boolean);
 
   return (
     // Boja na prvi pogled: zeleno — na smeštaju, sivo — otpušten
@@ -94,36 +132,18 @@ export default function PatientHeader({ patient, canManage, canViewSchedule = ca
             </div>
           </div>
         </div>
-
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {menu.length > 0 && (
-            <ActionMenu
-              trigger={({ toggle }) => (
-                <Button variant="outline" size="sm" onClick={toggle} endIcon={<LuChevronDown className="h-4 w-4" />}>
-                  Više
-                </Button>
-              )}
-              items={menu}
-            />
-          )}
-          {actions}
-          {discharged && onReadmit && (
-            <Button size="sm" onClick={onReadmit} loading={readmitting} startIcon={<LuLogIn className="h-4 w-4" />}>
-              Reaktivacija
-            </Button>
-          )}
-          {canManage && !discharged && onOpenNonStandard && (
-            <Button size="sm" variant="orange" onClick={onOpenNonStandard} startIcon={<LuCalendarRange className="h-4 w-4" />} title="Specifikacija za ručno izabrane datume, van redovnih perioda">
-              Vanstandardni period
-            </Button>
-          )}
-          {canManage && !discharged && (
-            <Button size="sm" onClick={onOpenSpecification} startIcon={<LuPlus className="h-4 w-4" />}>
-              Napravi specifikaciju za redovnog pacijenta
-            </Button>
-          )}
-        </div>
       </div>
+
+      {(secondary.length > 0 || primary.length > 0) && (
+        <div className={`mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4 ${discharged ? "border-gray-300 dark:border-gray-700" : "border-success-200 dark:border-success-500/30"}`}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Podaci korisnika">
+            {secondary}
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Specifikacija">
+            {primary}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
